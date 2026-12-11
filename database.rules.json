@@ -1,0 +1,52 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "roomsV13": {
+      "$code": {
+        ".read": "auth != null && data.child('host').val() === auth.uid",
+        ".write": "auth != null && $code.matches(/^[A-Z2-9]{8}$/) && ((data.child('host').val() === auth.uid && (!newData.exists() || newData.child('host').val() === auth.uid)) || (!data.exists() && newData.child('host').val() === auth.uid && newData.child('public/phase').val() === 'lobby'))",
+        "host": {
+          ".read": "auth != null"
+        },
+        "seats": {
+          ".read": "auth != null",
+          "$slot": {
+            ".write": "auth != null && $slot.matches(/^[1-4]$/) && data.parent().parent().child('public/phase').val() === 'lobby' && data.parent().parent().child('host').val() !== auth.uid && ((!data.exists() && newData.val() === auth.uid && ($slot === '1' || newData.parent().child('1').val() !== auth.uid) && ($slot === '2' || newData.parent().child('2').val() !== auth.uid) && ($slot === '3' || newData.parent().child('3').val() !== auth.uid) && ($slot === '4' || newData.parent().child('4').val() !== auth.uid)) || (data.val() === auth.uid && !newData.exists()))",
+            ".validate": "$slot.matches(/^[1-4]$/) && newData.isString()"
+          }
+        },
+        "public": {
+          ".read": "auth != null && (data.parent().child('seats/1').val() === auth.uid || data.parent().child('seats/2').val() === auth.uid || data.parent().child('seats/3').val() === auth.uid || data.parent().child('seats/4').val() === auth.uid)"
+        },
+        "private": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid"
+          }
+        },
+        "requests": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && data.parent().parent().child('public/active').val() === auth.uid && newData.child('revision').val() === data.parent().parent().child('public/revision').val()",
+            ".validate": "newData.hasChildren(['id', 'revision', 'type', 'value'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[-_A-Za-z0-9]{20}$/)"
+            },
+            "revision": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^(visit|investigate|neighbor|clock|clockAnswer|trade|end|accuse)$/)"
+            },
+            "value": {
+              ".validate": "(newData.isNumber() && newData.val() >= 0 && newData.val() < 25) || (newData.isString() && newData.val().matches(/^[0-4]{5}$/))"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

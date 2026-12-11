@@ -1,2 +1,40 @@
 # kunnel-midnight-express
  Kunnel Midnight Express – Detective Mystery Game
+
+## Online-Modus ab v1.3
+
+Der Gastgeber erstellt einen Raum und teilt den achtstelligen Einladungscode.
+Sobald zwei bis fünf Spieler im Raum sind, startet der Gastgeber die Partie.
+Die Web-App läuft weiterhin direkt auf GitHub Pages und meldet Online-Spieler
+anonym bei Firebase an. Für den Offline-Spielmodus ist Firebase nicht nötig.
+
+Der Gastgeber-Browser verwaltet Kartenverteilung, Spielzüge und Falllösung.
+Die Datenbankregeln schützen die privaten Daten vor anderen Mitspielern.
+Der Gastgeber hat als Spielleiter Zugriff auf die Hände und die Lösung.
+Während einer Unterbrechung beim Gastgeber warten neue Züge auf seine Rückkehr.
+Die Partie bleibt für alle Teilnehmer im selben Browserprofil unter **Online
+spielen → Raum wieder öffnen** verfügbar. Anonyme Identität und eigene
+Notizbuchmarkierungen bleiben in diesem Browserprofil. Ermittelte Karten
+werden für jeden Spieler privat mit der Partie gespeichert.
+
+### Firebase einrichten
+
+1. Im bestehenden Firebase-Projekt unter **Authentication → Sign-in method**
+   die Methode **Anonymous** aktiviert lassen. Falls die Web-Anmeldung den
+   GitHub-Pages-Host als nicht autorisiert meldet, unter **Authentication →
+   Settings → Authorized domains** den tatsächlichen Host ergänzen.
+2. Unter **Realtime Database → Rules** die Regeln aus
+   [database.rules.json](database.rules.json) veröffentlichen. Das Repository
+   enthält die vollständigen Regeln für ein Projekt, das ausschließlich
+   v1.3-Räume betreibt. Bei einer gemeinsam genutzten Datenbank den Eintrag
+   `roomsV13` in die vorhandenen Regeln übernehmen und bestehende Regeln
+   für andere Pfade erhalten. Übergeordnete globale Lese- oder
+   Schreibfreigaben müssen eingeschränkt werden, da tiefere Regeln sie
+   nicht zurücknehmen können.
+3. `firebase-config.js` enthält die bestehende Web-App-Konfiguration. Der
+   kostenlose Spark-Tarif mit Anonymous Auth und Realtime Database genügt
+   innerhalb seiner Nutzungslimits. Cloud Functions sind nicht erforderlich.
+
+Die v1.3-Lobby verwendet `/roomsV13`. Einladungscodes aus v1.2.1 gelten
+weiterhin nur in der alten Lobby. Sollen beide Versionen übergangsweise
+laufen, die Regeln für `/rooms` vorerst beibehalten.
