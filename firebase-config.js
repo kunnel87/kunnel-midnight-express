@@ -1,2 +1,1 @@
-// Replace with your Firebase web app configuration.
-window.MIDNIGHT_FIREBASE = {};
+window.MIDNIGHT_FIREBASE = {apiKey:'AIzaSyDRxMCwUgHKw2NuYXm4bEJMIqCk682qJNk',authDomain:'midnight-express-eac79.firebaseapp.com',databaseURL:'https://midnight-express-eac79-default-rtdb.europe-west1.firebasedatabase.app',projectId:'midnight-express-eac79',storageBucket:'midnight-express-eac79.firebasestorage.app',messagingSenderId:'159362848737',appId:'1:159362848737:web:47b7f09a038eb6f441a4a0'};
