@@ -6,10 +6,6 @@ const floor = .78;
 const walkingSpeed = 1.35;
 const jointNames = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'head'];
 const jointPrefixes = ['arm-left', 'arm-right', 'leg-left', 'leg-right', 'head'];
-const actionTitles = {
-  investigate: 'Untersuchung', neighbor: 'Befragung', trade: 'Kartentausch', clock: 'Uhrzeit abgleichen'
-};
-
 function modelRig(model) {
   const rig = {};
   model.traverse(part => {
@@ -169,53 +165,62 @@ export class TrainDirector {
 
   }
 
-  action({ type, avatar, partner, room, returnRoom }, after) {
+  action({ avatar, partner, room, returnRoom, scene, duration, onShot }, after) {
     if (this.busy) this.skip();
-    const label = actionTitles[type];
-    const other = Number.isInteger(partner) ? this.character(partner) : null;
+    if (!scene || !duration || this.world.reduced.matches) return false;
     const actor = this.character(avatar);
-    if (!actor || !label || this.world.reduced.matches) {
-      actor?.model.removeFromParent();
-      other?.model.removeFromParent();
-      after?.();
-      return false;
-    }
+    if (!actor) return false;
+    const other = Number.isInteger(partner) ? this.character(partner) : null;
     const center = wagonCenter(room);
     if (this.player) this.player.model.visible = false;
     this.marker.visible = false;
-    actor.model.position.set(center + .55, floor, aisle);
-    actor.model.rotation.y = -Math.PI / 2;
+    actor.model.position.set(center + idleX, floor, aisle);
+    actor.model.rotation.y = Math.PI / 2;
     if (other) {
       other.model.position.set(center - .55, floor, aisle - .14);
       other.model.rotation.y = Math.PI / 2;
     }
+
     this.world.setCutaway(room);
     const shot = { value: 0 };
-    this.begin(label, returnRoom, () => {
+    const position = center + scene.point;
+    this.begin(scene.title, returnRoom, () => {
       this.card.visible = false;
       actor.model.removeFromParent();
       other?.model.removeFromParent();
       if (this.player) this.player.model.visible = true;
       this.marker.visible = Boolean(this.player);
-      after?.();
-    });
+    }, after);
+
     this.timeline.to(shot, {
-      value: 1, duration: 1.72, ease: 'power1.inOut',
+      value: 1, duration: Math.min(.53, duration / 3), ease: 'power1.inOut',
+      onUpdate: () => {
+        const step = Math.sin(shot.value * Math.PI) * .32;
+        this.positionArrival(actor, { x: T.MathUtils.lerp(center + idleX, position, shot.value), z: aisle },
+          Math.PI / 2, step);
+      }
+    }).call(() => {
+      actor.model.rotation.y = -Math.PI / 2;
+      if (scene.pose === 'trade' && other) {
+        this.card.visible = true;
+        this.card.position.set(position, 1.71, aisle);
+      }
+      onShot?.();
+    }).fromTo(shot, { value: 0 }, {
+      value: 1, duration, immediateRender: false, ease: 'power1.inOut',
       onUpdate: () => {
         const progress = shot.value;
         const look = Math.sin(Math.PI * progress);
-        this.world.followShot(center - progress * .45, 4.8 - look * .83, 4.72 - look * .9);
-        this.rotation(actor, 'head', type === 'investigate' || type === 'clock' ? look * .27 : 0);
-        this.rotation(actor, 'rightArm', -.36 - look * (type === 'trade' ? .92 : .37));
+        this.world.followShot(center - progress * .38, 4.85 - look * .6, 4.9 - look * .65);
+        this.rotation(actor, 'head', ['think', 'inspect'].includes(scene.pose) ? look * .34 : 0);
+        this.rotation(actor, 'rightArm', -.36 - look * (scene.pose === 'trade' ? .92 : .37));
         if (other) this.rotation(other, 'leftArm', -.29 - look * .44);
-        if (type === 'trade') {
-          this.card.visible = progress > .27 && progress < .79;
-          this.card.position.set(center + .44 - .88 * progress, 1.71 + look * .12, aisle - .045);
+        if (this.card.visible) {
+          this.card.position.set(T.MathUtils.lerp(position, center - .5, progress), 1.71 + look * .12, aisle - .045);
           this.card.rotation.y = progress * 1.4;
         }
       }
     });
-    this.audio.cue(type === 'trade' ? 'card' : 'step');
     return true;
   }
 
