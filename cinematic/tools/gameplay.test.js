@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 const load = name => readFile(new URL('../../' + name, import.meta.url), 'utf8');
-const [common, online] = await Promise.all(['game-rules.js', 'online-game.js'].map(load));
-const { rules, engine } = vm.runInNewContext(common + '\n' + online + '\n({rules: MidnightRules, engine: MidnightOnline});');
+const sources = await Promise.all(['game-rules.js', 'online-game.js', 'computer-player.js'].map(load));
+const { rules, engine, computer } = vm.runInNewContext(sources.join('\n') +
+  '\n({ rules: MidnightRules, engine: MidnightOnline, computer: MidnightComputer });');
 const categories = Array.from({ length: 5 }, () => ['A', 'B', 'C', 'D', 'E']);
 const plain = value => JSON.parse(JSON.stringify(value));
 function randomizer(seed) {
@@ -128,4 +129,98 @@ test('A complete five-player case uses all action types, six budgets and private
   assert.deepEqual(plain(game.result.solution), plain(room.secret.solution));
   assert.equal(game.active, undefined);
   assert(act('accuse', correct, 'a'));
+});
+
+
+test('Each wagon applies its costs, limits and once-per-turn investigation methods', () => {
+  const identity = items => items;
+  for (const [room, [cost, limit]] of [[1, 1], [2, 2], [1, 1], [2, 2], [2, 3]].entries()) {
+    const owner = { hand: Array.from({ length: 5 }, (_, value) => [room, value, 0]) };
+    assert.equal(rules.investigation('investigate', room, cost - 1, () => false), null);
+    const plan = rules.investigation('investigate', room, cost, () => false);
+    assert.deepEqual(plain(plan), { category: room, method: 0, cost, clock: room === 4, neighbor: false, limit });
+    const used = (category, method) => category === room && method === 0;
+    assert.equal(rules.investigation('investigate', room, cost, used), null);
+    const next = rules.investigation('neighbor', room, 1, used);
+    assert.equal(next.cost, 1);
+    assert.equal(next.limit, 1);
+    assert.equal(rules.investigate([owner], room, limit, identity).length, limit);
+    assert.equal(rules.investigate([owner], (room + 1) % 5, limit, identity).length, 0);
+  }
+  assert.equal(rules.investigation('investigate', 5, 6, () => false), null);
+  assert.equal(rules.investigation('unknown', 0, 6, () => false), null);
+});
+
+test('Clock answers reject premature and invalid choices, then return only matching copies', () => {
+  const cards = [[4, 1, 0], [4, 1, 1], [4, 2, 0]];
+  assert.equal(rules.clockAnswer(cards, 1, 500, 499), null);
+  assert.equal(rules.clockAnswer(cards, 5, 500, 500), null);
+  assert.deepEqual(plain(rules.clockAnswer(cards, 1, 500, 500)), cards.slice(0, 2));
+  assert.deepEqual(plain(rules.clockAnswer(cards, 3, 500, 501)), []);
+});
+
+test('The computer planner uses its own observations, respects available options and does not mutate knowledge', () => {
+  const identity = items => items;
+  const seen = [[0, 0, 0], [0, 0, 0], [1, 0, 0], [1, 0, 1]];
+  const snapshot = plain(seen);
+  assert.deepEqual(plain(computer.accusation(categories, seen, identity)), [0, 1, 0, 0, 0]);
+  assert.equal(computer.investigation(categories, seen, 1, [], 'normal', identity), 0);
+  assert.equal(computer.investigation(categories, seen, 1, [0], 'normal', identity), 2);
+  assert.equal(computer.investigation(categories, seen, 1, [0, 2], 'normal', identity), undefined);
+  assert.deepEqual(seen, snapshot);
+});
+
+test('New two-player rooms keep 27 cards private and sample both sources without moving cards', () => {
+  const identity = items => items;
+  const room = { host: 'a', seats: [null, 'b'], public: { phase: 'lobby' } };
+  engine.start(room, categories, items => {
+    if (items.length === 45) [items[16], items[18]] = [items[18], items[16]];
+    return items;
+  });
+  const { secret, public: game, private: players } = room;
+  assert.equal(game.hasDepot, true);
+  assert.equal(players.a.hand.length, 9);
+  assert.equal(players.b.hand.length, 9);
+  assert.equal(secret.depot.length, 27);
+  const all = [...players.a.hand, ...players.b.hand, ...secret.depot];
+  assert.equal(new Set(all.map(card => card.join(':'))).size, 45);
+  assert.equal(game.depot, undefined);
+  assert.equal(players.a.depot, undefined);
+  assert.equal(players.b.depot, undefined);
+
+  const snapshot = plain(all);
+  const act = (type, value = 0) => {
+    room.requests = { a: { id: String(game.revision), type, value, revision: game.revision } };
+    engine.process(room, { shuffle: identity, actions: categories });
+    assert.equal(players.a.receipt.message, '');
+  };
+  act('visit', 1);
+  act('neighbor');
+  assert.equal(game.actions, 3);
+  assert.deepEqual(plain(players.a.evidence.sources), [1, -1]);
+  assert(players.a.evidence.cards.every(card => card[0] === 1));
+  assert.equal(players.b.evidence, undefined);
+  assert.deepEqual(plain([...players.a.hand, ...players.b.hand, ...secret.depot]), snapshot);
+
+  act('clock');
+  assert(players.a.challenge.every(card => secret.depot.includes(card)));
+  assert.equal(game.challenge, undefined);
+});
+
+test('Two-player games without a reserve keep their original deal and single neighbor', () => {
+  const identity = items => items;
+  const { hands, depot } = rules.deal(categories, 2, identity);
+  assert.deepEqual(plain(hands.map(hand => hand.length)), [23, 22]);
+  assert.equal(depot.length, 0);
+  const neighbor = { hand: hands[1] };
+  const plan = rules.investigation('neighbor', 0, 4, () => false);
+  assert.equal(rules.collectEvidence([neighbor], neighbor, null, plan, identity).length, 1);
+});
+
+test('Computer clock evidence records one time and hard mode can prioritize new copies', () => {
+  const identity = items => items;
+  const sampled = [[4, 0, 0], [4, 2, 0], [4, 2, 1]];
+  assert.deepEqual(plain(computer.clockEvidence(sampled, [], 'normal', identity)), [[4, 0, 0]]);
+  assert.deepEqual(plain(computer.clockEvidence(sampled, [sampled[0]], 'hard', identity)), sampled.slice(1));
+  assert.deepEqual(plain(computer.clockEvidence([], [], 'hard', identity)), []);
 });
