@@ -465,6 +465,7 @@ app.addEventListener('click', event => {
 
 });
 window.addEventListener('midnight-menu-ambience', event => sound.cue(event.detail));
+window.addEventListener('midnight-finale-sound', event => sound.cue(event.detail));
 window.addEventListener('midnight-notebook-sound', event => sound.cue(event.detail));
 window.addEventListener('midnight-notebook-inspect', event => {
   sound.cue('card');

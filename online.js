@@ -230,6 +230,11 @@ class OnlineView {
       const next = snapshot.val();
       const previousRevision = this.game?.revision;
       if (this.game?.phase !== next?.phase) this.panel = 0;
+      if (this.game?.caseId !== next?.caseId) {
+        this.guessDraft = undefined;
+        this.guessCategory = undefined;
+        this.telegramDraft = undefined;
+      }
       this.game = next;
       this.loadClock();
       this.render();
@@ -261,6 +266,9 @@ class OnlineView {
     });
     this.watch(ref.child('private').child(this.uid), snapshot => {
       this.player = snapshot.val();
+      if (this.player?.guess) {
+        try { localStorage.removeItem(this.notesKey + '-final-draft'); } catch {}
+      }
       const receipt = this.player?.receipt;
       if (receipt && receipt.id === this.pending) {
         this.banner = receipt.message;
@@ -594,25 +602,38 @@ class OnlineView {
     } else if (phase === 'guess') {
       heading = 'Anklage';
       body = `<p>${nameOf(game.turn)} ist an der Reihe.</p>`;
-      if (this.canAct()) {
-        body += cats.map((category, i) => `<label>${category} <select id="online-guess-${i}">${vals[i].map((label, index) =>
-          `<option value="${index}" ${this.guessDraft?.[i] === String(index) ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`).join('');
-        body += `<button id="online-accuse" ${enabled ? '' : 'disabled'}>Anklage abgeben</button>`;
-      }
+      if (this.canAct()) body += '<div id="online-final-cards"></div>';
       configure = () => {
-        if (!this.canAct() || this.panel) return;
-        const selects = cats.map((_, i) => document.getElementById(`online-guess-${i}`));
-        selects.forEach(select => { select.onchange = () => { this.guessDraft = selects.map(input => input.value); }; });
-        this.bind('online-accuse', () => this.send('accuse', selects.map(input => input.value).join('')));
+        if (!this.canAct()) return;
+        const key = this.notesKey + '-final-draft';
+        let saved;
+        try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+        MidnightFinale.mountGuess(document.getElementById('online-final-cards'), {
+          draft: this.guessDraft || saved?.choice, category: this.guessCategory ?? saved?.category, enabled,
+          onChange: (choice, category) => {
+            this.guessDraft = choice;
+            this.guessCategory = category;
+            try { localStorage.setItem(key, JSON.stringify({ choice, category })); } catch {}
+          },
+          onConfirm: choice => this.send('accuse', choice.join(''))
+        });
       };
-    } else if (phase === 'result') {
-      heading = 'Gemeinsame Fallauflösung';
-      const { solution, scores } = game.result;
-      const best = Math.max(...scores);
-      body = `<div class="resulthero"><img src="portrait${solution[0]}.jpg" alt=""></div>
-        ${cats.map((category, i) => `<p>${category} <b>${vals[i][solution[i]]}</b></p>`).join('')}
-        <img class="finalweapon" src="weapon${solution[1]}.jpg" alt="">
-        <h3>Ergebnis</h3>${scores.map((score, i) => `<p>${nameOf(i)} · ${score}/5 ${(game.result.winners ? game.result.winners.includes(i) : score === best) ? '· Sieg' : ''}</p>`).join('')}`;
+    } else if (phase === 'result' && game.result) {
+      document.getElementById('nav').hidden = true;
+      if (this.resultRevision === game.revision && A.querySelector('.case-theatre')) return;
+      this.resultRevision = game.revision;
+      MidnightFinale.mountResult(A, {
+        result: game.result, names: game.order.map((_, seat) => game.names?.[seat] || 'Ermittler ' + (seat + 1)),
+        avatars: game.avatars || [], travel: MidnightOnline.cards(game.log),
+        heading: 'Gemeinsame Fallauflösung', now: () => this.serverNow(),
+        actions: [
+          ['Neue Reise', () => { this.close(); MidnightFinale.newJourney(); }],
+          ['Erneut mit denselben Mitspielern', this.modern && this.isHost ? () => this.rematch() : undefined],
+          ['Zum Hauptmenü', () => this.close()]
+        ],
+        rematchHint: this.modern && !this.isHost ? 'Der Gastgeber kann die gemeinsame Revanche eröffnen.' : ''
+      });
+      return;
     }
 
     A.innerHTML = `<section class="online-panel ${phase === 'lobby' && this.modern ? 'multiplayer-lobby' : ''} ${phase === 'result' ? 'result-panel' : ''}"><h2>${heading}</h2><p class="room-code">Einladungscode <strong>${this.code}</strong></p>
@@ -679,7 +700,7 @@ class OnlineView {
   }
 
   get notesKey() {
-    return `midnight-notes-${this.modern ? 'v25' : 'v13'}-${this.code}-${this.uid}`;
+    return `midnight-notes-${this.modern ? 'v25' : 'v13'}-${this.code}-${this.uid}${this.game?.caseId ? '-case-' + this.game.caseId : ''}`;
   }
 
   bindPlay() {
@@ -693,6 +714,19 @@ class OnlineView {
     if (tradeCard) {
       tradeCard.onchange = () => { this.tradeDraft = tradeCard.value; };
       this.bind('online-trade', () => this.send('trade', Number(tradeCard.value)));
+    }
+  }
+
+  async rematch() {
+    const revision = this.game?.revision;
+    try {
+      await this.ref.transaction(room => MidnightOnline.rematch(room, revision) ? room : undefined, undefined, false);
+    } catch (error) {
+      const result = A.querySelector('.case-overview');
+      const message = document.createElement('p');
+      message.setAttribute('role', 'status');
+      message.textContent = error.message;
+      result?.append(message);
     }
   }
 
