@@ -26,6 +26,10 @@ const MidnightOnline = (() => {
     const { hostPresence } = room.public;
     room.public = { phase: 'play', order, round: 1, turn: 0, actions: 4, active: order[0], revision: 0 };
     if (hostPresence) room.public.hostPresence = hostPresence;
+    room.public.avatars = order.map((uid, index) => {
+      const selection = room.avatars?.[uid];
+      return Number.isInteger(selection) && selection >= 0 && selection < 5 ? selection : index;
+    });
   }
 
   function apply(room, uid, request, rules) {

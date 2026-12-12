@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { avatarSkin, avatarClothes, diningTables } from '../dining-layout.js';
 
 // GLTFExporter uses FileReader in browsers. Node exposes the same Blob API.
 globalThis.FileReader = class {
@@ -132,8 +133,8 @@ function shelves(parent, x, z) {
 
 function passenger(parent, id, x, z) {
   const body = group(parent, 'character-' + id, x, .78, z);
-  const clothes = material([0x324245, 0x734252, 0x443043, 0x2d594d, 0x213047][id], .77);
-  const skin = material([0xbe8f70, 0xe7b79a, 0xab7257, 0xd89073, 0xc0825b][id], .72);
+  const clothes = material(avatarClothes[id], .77);
+  const skin = material(avatarSkin[id], .72);
   const hair = material([0x5b4b42, 0x382621, 0x222020, 0x5f3225, 0x242121][id], .7);
   const height = [1.73, 1.62, 1.79, 1.68, 1.76][id];
   body.scale.setScalar(height / 1.72);
@@ -171,6 +172,31 @@ function wagon(id) {
   for (let i = -16; i <= 16; i++) box(root, 'grain', i * .267, .848, 0, .014, .012, 2.94);
   wall(root, 1, true);
   wall(root, -1, false);
+  if (id === 1) {
+    const entranceSide = group(root, 'dining-interior-side');
+    entranceSide.visible = false;
+    const mirroredWall = group(entranceSide, 'window-wall');
+    wall(mirroredWall, -1, false);
+    mirroredWall.rotation.y = Math.PI;
+    const fittings = group(root, 'dining-fittings');
+    for (const z of [-1.32, 1.32]) {
+      box(fittings, 'wood', 0, .94, z, 8.86, .15, .12);
+      box(fittings, 'gold', 0, 1.04, z, 8.84, .026, .072);
+      for (let i = -3; i <= 3; i++) {
+        const x = i * 1.22;
+        for (const offset of [-.30, .30]) {
+          const motif = box(fittings, 'gold', x + offset, 1.48, z, .13, .13, .019);
+          motif.rotation.z = Math.PI / 4;
+        }
+      }
+    }
+    for (const x of [-3.25, -1.05, 1.05, 3.25]) {
+      cylinder(fittings, 'gold', x, 3.19, .13, .045, .35);
+      orb(fittings, 'light', x, 2.98, .13, .23, .102, .23);
+      cylinder(fittings, 'gold', x, 3.08, .13, .25, .043);
+      cylinder(fittings, 'gold', x, 2.92, .13, .17, .03);
+    }
+  }
   const roof = group(root, 'roof');
   box(roof, 'dark', 0, 3.41, 0, 9.4, .19, 3.12);
   box(roof, 'steel', 0, 3.54, 0, 9.22, .12, 2.74);
@@ -193,7 +219,7 @@ function wagon(id) {
       });
       break;
     case 1:
-      [-3.2, -1.1, 1.05, 3.12].forEach(x => {
+      diningTables.forEach(x => {
         table(root, x, -.82, true);
         seat(root, x - .58, -.82, Math.PI / 2, 'velvet');
         seat(root, x + .58, -.82, -Math.PI / 2, 'velvet');
@@ -279,11 +305,14 @@ function props() {
 const ids = process.argv.includes('--prototype') ? [0] : [0, 1, 2, 3, 4];
 const exporter = new GLTFExporter();
 async function save(name, root) {
-  const glb = await exporter.parseAsync(root, { binary: true });
+  const glb = await exporter.parseAsync(root, { binary: true, onlyVisible: false });
   await writeFile(new URL(name + '.glb', assetFolder), Buffer.from(glb));
 }
 for (const id of ids) await save('wagon-' + id, wagon(id));
 if (ids.length > 1) {
   await save('locomotive', locomotive());
   await save('evidence', props());
+  const avatars = group(null, 'avatars');
+  for (let id = 0; id < 5; id++) passenger(avatars, id, 0, 0);
+  await save('avatars', avatars);
 }
