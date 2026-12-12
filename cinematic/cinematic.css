@@ -181,6 +181,12 @@ body:not(.cinematic-ready) .cinematic-stage { display: none; }
 }
 .action-cinematic video { object-fit: cover; opacity: 0; transition: opacity .32s ease; z-index: 1; }
 .action-cinematic.has-clip video { opacity: 1; }
+.action-cinematic[data-sequence="station-1"] video {
+  object-fit: contain;
+  background: #100d0b;
+}
+.action-cinematic.is-fading { animation: action-cinematic-out .35s ease both; }
+@keyframes action-cinematic-out { from { opacity: 1; } to { opacity: 0; } }
 .action-cinematic-wash {
   z-index: 2;
   background: linear-gradient(0deg, #130d09ed, transparent 53%), linear-gradient(130deg, #130d0966, transparent 58%);

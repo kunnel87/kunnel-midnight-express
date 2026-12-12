@@ -26,7 +26,13 @@ const events = {
 
 // Add only licensed, deployed files here. A missing quality or unsupported
 // codec falls back to the existing still without requesting placeholder URLs.
-export const videos = Object.freeze({});
+export const videos = Object.freeze({
+  'station-1': {
+    durationMs: 5350,
+    high: { mp4: './cinematic/assets/video/paris-departure-high.mp4' },
+    low: { mp4: './cinematic/assets/video/paris-departure-low.mp4' }
+  }
+});
 
 export function resolveSequence({ type, room, round }) {
   if (type === 'station' && stations[round - 1]) return { ...stations[round - 1], key: 'station-' + round };

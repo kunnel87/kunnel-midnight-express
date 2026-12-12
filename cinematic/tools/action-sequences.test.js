@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { resolveSequence, selectSources, sequenceDuration, videos } from '../action-sequences.js';
 
 test('Each playable action and travel event maps to an existing still without revealing cards', async () => {
@@ -16,7 +16,10 @@ test('Each playable action and travel event maps to an existing still without re
     assert(!JSON.stringify(scene).includes('secret'));
   }
   for (const type of ['conductor', 'passenger', 'public-disclosure', 'istanbul']) assert.equal(resolveSequence({ type }), null);
-  assert.deepEqual(videos, {});
+  assert.deepEqual(Object.keys(videos), ['station-1']);
+  for (const quality of ['high', 'low']) {
+    await access(new URL('../../' + videos['station-1'][quality].mp4, import.meta.url));
+  }
 });
 
 test('Video source selection prioritizes supported codecs and the chosen quality', () => {

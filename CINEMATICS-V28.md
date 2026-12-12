@@ -19,7 +19,7 @@ Online leitet der Client die Wiedergabe aus bestehenden bestätigten Ereignissen
 | `music.mp3`, `train.mp3`, `test.mp3` | Vorhandene Musik, Zugton und Testdatei. Neue Szenen nutzen kurze im Browser erzeugte Effekte. |
 | `cinematic/assets/*.glb` und Unterordner | Bestehende Waggons, Lok und Figuren. Die Aktionsposen nutzen das vorhandene Rig. |
 
-Zum Stand dieses PR enthält das Repository keine MP4- oder WebM-Clips. Die Bildfassung steht zusammen mit dem vorhandenen Bundle im Offline-Cache. Künftige Videos sind optionale Dateien und werden erst während der Wiedergabe angefordert. Fehlt ein Clip oder schlägt die Wiedergabe fehl, bleibt das Bild sichtbar.
+Die nächtliche Abfahrt aus Paris verwendet den bereitgestellten Clip. Unter `cinematic/assets/video/` liegen zwei stumme H.264-MP4-Varianten mit 1280 × 720 und 854 × 480 Pixeln. Der Clip wird innerhalb der bildschirmfüllenden Szene vollständig gezeigt. Im Hochformat bleiben freie Ränder. Weitere MP4- oder WebM-Clips sind offen. Die Bildfassung steht zusammen mit dem vorhandenen Bundle im Offline-Cache. Künftige Videos sind optionale Dateien und werden erst während der Wiedergabe angefordert. Fehlt ein Clip oder schlägt die Wiedergabe fehl, bleibt das Bild sichtbar.
 
 ## Noch benötigte Assets
 
@@ -34,7 +34,6 @@ Für jedes unten genannte Dateikürzel werden vier Dateien unter `cinematic/asse
 | `clock-recall` | Nach der Tatzeiteingabe am Fenster nachdenken | 3 s | Aktiver Ermittler oder Uhr ohne lesbare Zeit | Uhrticken |
 | `neighbor-interview` | Vertrauliche Frage im jeweiligen Waggon | 4 s | Aktiver Ermittler und befragter Nachbar | Schritte, Stühle |
 | `trade` | Verdeckter Kartentausch im jeweiligen Waggon | 4 s | Die beiden tatsächlich beteiligten Ermittler | Karten rascheln |
-| `paris-departure` | Ausfahrt aus Paris | 5 s | Zug | Dampf, Anfahren |
 | `strasbourg` | Einfahrt in Straßburg | 4 s | Zug | Rollen, Bremsen |
 | `munich` | Bahnsteig in München | 4 s | Zug | Bremsen, Bahnhofsraum |
 | `salzburg` | Nächtliche Einfahrt nach Salzburg | 4 s | Zug | Rollen, Wind |
@@ -50,17 +49,7 @@ Für jedes unten genannte Dateikürzel werden vier Dateien unter `cinematic/asse
 
 Aktionsclips mit erkennbaren Personen benötigen Varianten für die tatsächlich beteiligten Figuren. Detailaufnahmen ohne identifizierbare Personen können universell eingesetzt werden. Die Ermittler-Posen nutzen das vorhandene Rig. Individuelle aufgenommene Reaktionen und zusätzliche Figurenanimationen fehlen. Quellen und Lizenzen zukünftiger Medien sind vor der Aufnahme zu dokumentieren.
 
-Nach Bereitstellung einer Variante wird sie im Export `videos` unter dem jeweiligen Szenenschlüssel eingetragen. Beispiel für Paris:
-
-```js
-'station-1': {
-  durationMs: 5000,
-  high: {
-    mp4: './cinematic/assets/video/paris-departure-high.mp4',
-    webm: './cinematic/assets/video/paris-departure-high.webm'
-  }
-}
-```
+Weitere Clips können im Export `videos` unter ihrem Szenenschlüssel eingetragen werden. Die Abfahrt aus Paris zeigt die Zuordnung für zwei Qualitätsstufen.
 
 ## Verifikation
 

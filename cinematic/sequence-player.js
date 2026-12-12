@@ -72,13 +72,17 @@ export class SequencePlayer {
     this.done = after || (() => {});
     this.focus = document.activeElement;
     this.skip.focus();
-    this.timer = setTimeout(() => this.stop(), this.duration(scene, false));
+    const duration = this.duration(scene, false);
+    if (this.video) {
+      this.fadeTimer = setTimeout(() => this.root.classList.add('is-fading'), duration - 350);
+    }
+    this.timer = setTimeout(() => this.stop(), duration);
     return true;
   }
 
   hide() {
     this.root.hidden = true;
-    this.root.classList.remove('has-clip');
+    this.root.classList.remove('has-clip', 'is-fading');
     if (this.video) {
       this.video.pause();
       this.video.replaceChildren();
@@ -93,6 +97,7 @@ export class SequencePlayer {
     const done = this.done;
     this.done = undefined;
     clearTimeout(this.timer);
+    clearTimeout(this.fadeTimer);
     this.hide();
     if (this.focus?.isConnected) this.focus.focus();
     this.focus = undefined;
