@@ -243,3 +243,7 @@ body:not(.cinematic-ready) .cinematic-stage { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .action-cinematic .action-cinematic-wash::before { animation: none; }
 }
+.action-cinematic > .action-cinematic-retry {
+  right: auto;
+  left: max(12px, env(safe-area-inset-left));
+}
