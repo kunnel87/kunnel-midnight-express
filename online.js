@@ -174,7 +174,9 @@ class OnlineView {
       this.processRequests();
     });
     const setGame = snapshot => {
-      this.game = snapshot.val();
+      const next = snapshot.val();
+      if (this.game?.phase !== next?.phase) this.panel = 0;
+      this.game = next;
       this.loadClock();
       this.render();
     };
@@ -317,6 +319,8 @@ class OnlineView {
     let heading = 'Online-Raum';
     let body = '<p>Spielstand wird geladen …</p>';
     let configure = () => {};
+    const tabs = this.player && phase === 'play' ? ['Ermitteln', 'Notizen', 'Karten', 'Tagebuch']
+      : this.player && phase === 'guess' ? ['Anklage', 'Notizen', 'Karten'] : [];
 
     if (phase === 'lobby') {
       body = `<p>${seatCount} von 5 Plätzen belegt</p>
@@ -328,10 +332,10 @@ class OnlineView {
       };
     } else if (phase === 'play' && this.player) {
       heading = 'Online-Ermittlungen';
-      body = `<p>Etappe ${game.round}/6 · ${stops[game.round - 1]} · ${nameOf(game.turn)} ist am Zug
-        · ${game.actions}/${roundBudget(game.round)} Zeit</p>${this.playMarkup(enabled)}
-        ${this.privateMarkup()}
-        <details ${this.panel === 3 ? 'open' : ''} id="online-log"><summary>Reisetagebuch</summary>${MidnightOnline.cards(game.log).map(line => `<p>${line}</p>`).join('')}</details>`;
+      const journal = `<h3>Reisetagebuch</h3><div id="online-log">${MidnightOnline.cards(game.log).map(line => `<p>${line}</p>`).join('')}</div>`;
+      const content = [this.playMarkup(enabled), this.notesPanel(), this.handPanel(), journal];
+      body = `<p class="turn-line">Etappe ${game.round}/6 · ${stops[game.round - 1]} · ${nameOf(game.turn)} ist am Zug
+        · ${game.actions}/${roundBudget(game.round)} Zeit</p>${content[this.panel]}`;
       configure = () => this.bindPlay();
     } else if (phase === 'guess') {
       heading = 'Anklage';
@@ -341,10 +345,10 @@ class OnlineView {
           `<option value="${index}" ${this.guessDraft?.[i] === String(index) ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`).join('');
         body += `<button id="online-accuse" ${enabled ? '' : 'disabled'}>Anklage abgeben</button>`;
       }
-      if (this.player) body += this.privateMarkup();
+      if (this.player && this.panel) body = this.panel === 1 ? this.notesPanel() : this.handPanel();
       configure = () => {
         if (this.player) this.bindPrivate();
-        if (!this.canAct()) return;
+        if (!this.canAct() || this.panel) return;
         const selects = cats.map((_, i) => document.getElementById(`online-guess-${i}`));
         selects.forEach(select => { select.onchange = () => { this.guessDraft = selects.map(input => input.value); }; });
         this.bind('online-accuse', () => this.send('accuse', selects.map(input => input.value).join('')));
@@ -359,14 +363,25 @@ class OnlineView {
         <h3>Ergebnis</h3>${scores.map((score, i) => `<p>${nameOf(i)} · ${score}/5 ${score === best ? '· Sieg' : ''}</p>`).join('')}`;
     }
 
-    A.innerHTML = `<section><h2>${heading}</h2><p>Einladungscode <strong>${this.code}</strong></p>
-      ${this.player && game?.order ? `<p>Du bist ${nameOf(game.order.indexOf(this.uid))}.</p>` : ''}
+    A.innerHTML = `<section class="online-panel ${phase === 'result' ? 'result-panel' : ''}"><h2>${heading}</h2><p class="room-code">Einladungscode <strong>${this.code}</strong></p>
+      ${this.player && game?.order ? `<p class="player-id">Du bist ${nameOf(game.order.indexOf(this.uid))}.</p>` : ''}
       <p id="online-status" role="status"></p>
       ${hostStatus ? `<p id="online-host-status" role="status">${hostStatus}</p>` : ''}${body}
       <button class="secondary" id="online-menu">Hauptmenü</button></section>`;
     this.status(status);
     this.bind('online-menu', () => this.close());
     configure();
+    const nav = document.getElementById('nav');
+    nav.hidden = !tabs.length;
+    nav.innerHTML = tabs.map((label, index) =>
+      `<button class="secondary" aria-pressed="${this.panel === index}">${label}</button>`).join('');
+    Array.from(nav.children).forEach((button, index) => {
+      button.onclick = () => {
+        this.panel = index;
+        this.render();
+        nav.children[index].focus();
+      };
+    });
   }
 
   playMarkup(enabled) {
@@ -391,7 +406,7 @@ class OnlineView {
         ${button('neighbor', 0, 'Nachbarn befragen (1 Zeit)', game.actions >= 1 && !used[room + '-1'])}
         ${button('clock', 0, 'Tatzeit beobachten (2 Zeit)', game.actions >= 2 && !used['4-0'])}
       </div>
-      <label>Eigene Karte für den Tausch <select id="online-trade-card">${player.hand.map((card, i) =>
+      <label class="trade-select"><span class="sr-only">Eigene Karte für den Tausch</span><select id="online-trade-card">${player.hand.map((card, i) =>
         `<option value="${i}" ${this.tradeDraft === String(i) ? 'selected' : ''}>${this.cardText(card)}</option>`).join('')}</select></label>
       <button id="online-trade" ${disabled(enabled && game.actions >= 2)}>Kartentausch (2 Zeit)</button>
       <p class="evidence">${evidence ? (found.length ? found.map((card, i) => {
@@ -436,22 +451,15 @@ class OnlineView {
     }
   }
 
-  privateMarkup() {
-    return `<details ${this.panel === 1 ? 'open' : ''} id="online-hand"><summary>Eigene Karten</summary>
-      <div class="grid">${this.player.hand.map(card => this.cardMarkup(card)).join('')}</div></details>
-      <details ${this.panel === 2 ? 'open' : ''} id="online-notes"><summary>Privates Ermittlungsnotizbuch</summary>${this.notesMarkup()}</details>`;
+  handPanel() {
+    return `<h3>Eigene Karten</h3><div id="online-hand" class="grid">${this.player.hand.map(card => this.cardMarkup(card)).join('')}</div>`;
   }
 
-  bindPanel(id, panel) {
-    document.getElementById(id).ontoggle = event => {
-      if (event.currentTarget.open) this.panel = panel;
-      else if (this.panel === panel) this.panel = 0;
-    };
+  notesPanel() {
+    return `<h3>Privates Ermittlungsnotizbuch</h3><div id="online-notes">${this.notesMarkup()}</div>`;
   }
 
   bindPrivate() {
-    this.bindPanel('online-hand', 1);
-    this.bindPanel('online-notes', 2);
     A.querySelectorAll('[data-online-note]').forEach(button => {
       button.onclick = () => {
         const notes = this.readNotes();
@@ -475,7 +483,6 @@ class OnlineView {
       tradeCard.onchange = () => { this.tradeDraft = tradeCard.value; };
       this.bind('online-trade', () => this.send('trade', Number(tradeCard.value)));
     }
-    this.bindPanel('online-log', 3);
     this.bindPrivate();
   }
 
