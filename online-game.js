@@ -92,8 +92,8 @@ const MidnightOnline = (() => {
       }
       case 'clockAnswer': {
         if (!player.challenge || !MidnightRules.isIndex(value)) return 'Keine gültige Uhrzeit.';
-        if (player.challengeUntil > (rules.now?.() ?? Date.now())) return 'Warte, bis die Uhrzeiten ausgeblendet sind.';
-        const found = cards(player.challenge).filter(card => card[1] === value);
+        const found = MidnightRules.clockAnswer(player.challenge, value, player.challengeUntil, rules.now?.() ?? Date.now());
+        if (!found) return 'Warte, bis die Uhrzeiten ausgeblendet sind.';
         found.forEach(card => see(player, card));
         player.evidence = { type: 'clock', cards: found };
         delete player.challenge;

@@ -37,6 +37,11 @@ const MidnightRules = (() => {
     return shuffle(pool).slice(0, limit);
   }
 
+  function clockAnswer(cards, choice, until, now) {
+    if (!isIndex(choice) || now < until) return null;
+    return Object.values(cards).filter(card => card[1] === choice);
+  }
+
   function exchange(player, other, index, shuffle) {
     if (!isIndex(index, player.hand.length) || !other.hand.length) return null;
     const incoming = shuffle(other.hand.map((_, slot) => slot))[0];
@@ -56,5 +61,5 @@ const MidnightRules = (() => {
 
   const score = (guess, solution) => solution.reduce((points, value, index) =>
     points + Number(guess?.[index] === value), 0);
-  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, exchange, advance, score };
+  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, clockAnswer, exchange, advance, score };
 })();

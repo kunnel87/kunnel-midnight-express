@@ -1,6 +1,9 @@
 # kunnel-midnight-express
  Kunnel Midnight Express – Detective Mystery Game
 
+Der [Regelvergleich für v2.2.1](RULEBOOK.md) dokumentiert den Spielstand,
+die Tests und die offenen Regelentscheidungen.
+
 ## Online-Modus ab v1.3
 
 Der Gastgeber erstellt einen Raum und teilt den achtstelligen Einladungscode.
