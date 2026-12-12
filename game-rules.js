@@ -70,5 +70,37 @@ const MidnightRules = (() => {
 
   const score = (guess, solution) => solution.reduce((points, value, index) =>
     points + Number(guess?.[index] === value), 0);
-  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, collectEvidence, clockAnswer, exchange, advance, score };
+  function compareResults(a, b) {
+    return b.score - a.score || b.telegram - a.telegram || a.incorrect - b.incorrect;
+  }
+
+  function resultEntry(player, solution) {
+    const forecast = typeof player.telegram === 'string' ? [...player.telegram] : player.telegram || [];
+    const marks = solution.map((answer, index) => {
+      const value = forecast[index];
+      return value == null || value === '-' ? 0 : Number(value) === answer ? 1 : -1;
+    });
+    return {
+      score: score(player.guess, solution),
+      telegram: marks.reduce((sum, mark) => sum + mark, 0),
+      incorrect: marks.filter(mark => mark === -1).length
+    };
+  }
+
+  function resolveCase(players, solution, revealedAt) {
+    const rows = players.map(player => resultEntry(player, solution));
+    const sorted = rows.slice().sort(compareResults);
+    return {
+      solution: [...solution],
+      scores: rows.map(row => row.score),
+      winners: rows.flatMap((row, seat) => compareResults(row, sorted[0]) === 0 ? [seat] : []),
+      entries: rows.map((row, index) => {
+        const { guess, telegram } = players[index];
+        return { ...row, ...(guess ? { guess: [...guess] } : {}), ...(telegram ? { hasTelegram: true } : {}) };
+      }),
+      revealedAt
+    };
+  }
+
+  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, collectEvidence, clockAnswer, exchange, advance, score, compareResults, resultEntry, resolveCase };
 })();

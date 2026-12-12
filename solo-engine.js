@@ -96,20 +96,9 @@ const MidnightSolo = (() => {
     }
   }
 
-  function compare(a, b) {
-    return b.score - a.score || b.telegram - a.telegram || a.incorrect - b.incorrect;
-  }
-
+  const compare = MidnightRules.compareResults;
   function ranking(players, solution) {
-    return players.map(player => {
-      const guesses = (player.telegram || []).map((value, index) => value == null ? 0 : value === solution[index] ? 1 : -1);
-      return {
-        name: player.name,
-        score: MidnightRules.score(player.guess, solution),
-        telegram: guesses.reduce((sum, value) => sum + value, 0),
-        incorrect: guesses.filter(value => value === -1).length
-      };
-    }).sort(compare);
+    return players.map(player => ({ name: player.name, ...MidnightRules.resultEntry(player, solution) })).sort(compare);
   }
 
   return { playTurn, remember, view, arrive, ranking, compare, focus, applyFocus };

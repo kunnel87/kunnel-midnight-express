@@ -31,8 +31,9 @@ const MidnightOnline = (() => {
       player.seen = [...player.hand];
       MidnightNotebookModel.record(player, 1, player.hand);
     });
-    const { hostPresence } = room.public;
-    room.public = { phase: 'play', order, round: 1, turn: 0, actions: MidnightRules.budget(1), active: order[0], revision: 0 };
+    const { hostPresence, revision = 0, caseId } = room.public;
+    room.public = { phase: 'play', order, round: 1, turn: 0, actions: MidnightRules.budget(1), active: order[0], revision };
+    if (caseId) room.public.caseId = caseId;
     if (depot.length) room.public.hasDepot = true;
     if (hostPresence) room.public.hostPresence = hostPresence;
     if (room.version !== 25) {
@@ -109,30 +110,32 @@ const MidnightOnline = (() => {
     game.revision++;
   }
 
-  function accuse(room, uid, value) {
+  function accuse(room, uid, value, now) {
     const game = room.public;
-    hand(room, uid).guess = value;
+    const player = hand(room, uid);
+    if (player.guess) return 'Diese Anklage wurde bereits abgegeben.';
+    player.guess = value;
     if (++game.turn === game.order.length) {
-      const solution = room.secret.solution;
-      game.result = {
-        solution,
-        scores: game.order.map(id => MidnightRules.score(hand(room, id).guess, solution))
-      };
-      if (room.version === 25 && game.order.length > 2) {
-        const entries = game.order.map((id, index) => {
-          const player = hand(room, id);
-          return { ...player, name: String(index), telegram: player.telegram?.map(value => value === '-' ? null : Number(value)) };
-        });
-        const ranking = MidnightSolo.ranking(entries, solution);
-        game.result.winners = ranking.filter(entry => MidnightSolo.compare(entry, ranking[0]) === 0)
-          .map(entry => Number(entry.name));
-      }
+      game.result = MidnightRules.resolveCase(game.order.map(id => hand(room, id)), room.secret.solution, now);
       game.phase = 'result';
       delete game.active;
     } else {
       game.active = game.order[game.turn];
     }
     game.revision++;
+  }
+
+  function rematch(room, expectedRevision) {
+    const game = room?.public;
+    if (room?.version !== 25 || game?.phase !== 'result' || game.revision !== expectedRevision) return false;
+    const revision = game.revision + 1;
+    room.public = { phase: 'lobby', revision, caseId: String(revision) };
+    for (const profile of Object.values(room.profiles || {})) profile.ready = false;
+    delete room.private;
+    delete room.secret;
+    delete room.requests;
+    delete room.claims;
+    return true;
   }
 
   function apply(room, uid, request, rules) {
@@ -152,8 +155,7 @@ const MidnightOnline = (() => {
       return;
     }
     if (game.phase === 'guess' && type === 'accuse' && typeof value === 'string' && /^[0-4]{5}$/.test(value)) {
-      accuse(room, uid, Array.from(value, Number));
-      return;
+      return accuse(room, uid, Array.from(value, Number), rules.now?.() ?? Date.now());
     }
     if (game.phase !== 'play') return 'Diese Aktion ist jetzt nicht verfügbar.';
     const roomIndex = player.room;
@@ -279,7 +281,7 @@ const MidnightOnline = (() => {
         .map(row => row.includes(1) ? String(row.indexOf(1)) : '-');
       telegram(room, uid, forecast);
     } else if (game.phase === 'guess') {
-      accuse(room, uid, MidnightComputer.accusation(categories, observations, rules.shuffle));
+      accuse(room, uid, MidnightComputer.accusation(categories, observations, rules.shuffle), rules.now?.() ?? Date.now());
     } else if (game.phase === 'play') {
       const turn = { ...game, players: game.order.map(id => hand(room, id)),
         specialties: false, difficulty: room.options?.difficulty || 'normal' };
@@ -296,5 +298,5 @@ const MidnightOnline = (() => {
     return true;
   }
 
-  return { start, process, members, cards, runBot };
+  return { start, process, members, cards, runBot, rematch };
 })();

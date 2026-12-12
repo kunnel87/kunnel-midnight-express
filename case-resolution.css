@@ -1,0 +1,138 @@
+.case-theatre, .case-accusation {
+  --case-gold: #e8ca8b;
+  --case-ink: #f3e7d0;
+  color: var(--case-ink);
+  background: linear-gradient(126deg, #281d14, #131313 62%);
+  border: 1px solid #b28c52;
+}
+.case-accusation { margin: 0; padding: clamp(9px, 2vw, 22px); }
+.case-theatre {
+  max-width: 1040px;
+  margin-inline: auto;
+  padding: clamp(10px, 2.4vw, 28px);
+  box-shadow: inset 0 0 0 4px #98734033, 0 14px 40px #0007;
+}
+.case-theatre > h2 {
+  text-align: center;
+  font: normal clamp(1.48rem, 3.8vw, 2.65rem) Georgia, serif;
+  letter-spacing: .045em;
+  color: var(--case-gold);
+  margin: 4px 0 16px;
+}
+.case-categories, .case-final-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.case-theatre button, .case-accusation button { min-height: 44px; margin: 0; }
+.case-categories button {
+  color: var(--case-gold);
+  background: transparent;
+  border: 1px solid #9a79454d;
+  padding: 5px 9px;
+}
+.case-categories button[aria-current="page"] { color: #271a11; background: var(--case-gold); }
+.case-instruction { margin: 2px 0 12px; }
+.case-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(103px, 100%), 1fr));
+  gap: clamp(5px, 1.15vw, 11px);
+  margin: 12px 0;
+}
+.case-card-button {
+  background: #302313;
+  color: var(--case-ink);
+  border: 1px solid #a68a62;
+  padding: 4px;
+  transition: background .2s ease, box-shadow .2s ease;
+}
+.case-card-button:is(:hover, [aria-pressed="true"]) {
+  background: #5d4127;
+  box-shadow: 0 0 0 2px #edc17a;
+}
+.case-card-face { display: grid; width: 100%; gap: 5px; text-align: center; }
+.case-card-face strong { display: block; padding: 2px 4px; font-size: clamp(.85rem, 2.2vw, 1.08rem); }
+.case-card-face img, .case-symbol {
+  width: 100%;
+  aspect-ratio: 1.18;
+  object-fit: cover;
+  border: 1px solid #b6925e7a;
+  border-radius: 3px;
+  background: radial-gradient(ellipse at 50% 20%, #5b442c, #1d1714);
+}
+.case-symbol { display: grid; place-items: center; font-size: 2rem; }
+.case-decision { padding-left: 1.45rem; }
+.case-decision li { padding: .3rem 0; }
+.case-decision span { color: var(--case-gold); margin-right: .55rem; }
+.case-accusation .secondary { margin-right: 7px; }
+.case-reveal {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(275px, 54dvh, 570px);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 12px 12px 60px;
+  background: #130f0d;
+  border: 1px solid #b28c5275;
+}
+.case-reveal[hidden], .case-overview[hidden] { display: none; }
+.case-backdrop, .case-curtain { position: absolute; inset: 0; z-index: -1; }
+.case-backdrop {
+  background: url('salon.jpg') center / cover;
+  animation: case-camera 13s ease-out both;
+}
+.case-curtain { background: radial-gradient(ellipse at 50% 45%, #160e1059, #100c0aed 80%); }
+.case-card-slot { max-width: min(295px, 75vw); }
+.case-reveal-card {
+  background: linear-gradient(145deg, #442e1c, #1e1713);
+  border: 1px solid #d5ab66;
+  border-radius: 8px;
+  box-shadow: 0 15px 40px #000d, inset 0 0 0 3px #ad80504d;
+  color: var(--case-gold);
+  animation: case-flip .82s cubic-bezier(.2,.62,.27,1) both;
+  padding: 9px;
+  text-align: center;
+}
+.case-reveal-card p { margin: 5px 0 8px; letter-spacing: .11em; }
+.case-reveal-card img, .case-reveal-card .case-symbol { max-height: 37dvh; }
+.case-skip { position: absolute; right: 12px; bottom: 10px; }
+@keyframes case-camera {
+  from { transform: translateX(1%) scale(1.05); }
+  to { transform: translateX(-2%) scale(1.18); }
+}
+@keyframes case-flip {
+  from { opacity: 0; transform: perspective(660px) rotateY(-83deg) translateY(14px); }
+  to { opacity: 1; transform: perspective(660px) rotateY(0); }
+}
+.case-overview { background: transparent; padding: clamp(8px, 1.7vw, 18px); border: 0; margin: 0; }
+.case-overview h3 { color: var(--case-gold); font-weight: normal; }
+.case-winners { display: flex; gap: 12px; flex-wrap: wrap; }
+.case-winners figure { margin: 0; padding: 5px; border: 1px solid #c79953; background: #322418; }
+.case-winners img { width: 100px; height: 85px; object-fit: cover; }
+.case-winners figcaption { padding-top: 3px; }
+.case-winners figcaption, .case-overview summary { overflow-wrap: anywhere; }
+.case-solved > div { background: #2e2219; padding: 5px; border: 1px solid #8e6e44; }
+.case-solved small { display: block; margin: 3px 0 6px; color: var(--case-gold); }
+.case-breakdown { line-height: 1.6; }
+.case-correct { color: #d3ddad; }
+.case-wrong { color: #e7b5a2; }
+.case-final-actions { margin-top: 14px; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .case-reveal { min-height: 240px; }
+  .case-reveal-card img, .case-reveal-card .case-symbol { max-height: 31dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-backdrop, .case-reveal-card, .case-card-button { animation: none; transition: none; }
+}
+body:has(.case-theatre) {
+  background: linear-gradient(0deg, #100c0af0, #18120dc4), url('salon.jpg') center / cover fixed no-repeat;
+}
+body:has(.case-theatre) main > header { display: none; }
+body:has(.case-theatre) main { max-width: 1080px; }
+body:has(.case-theatre) #app .case-theatre {
+  background: linear-gradient(128deg, #332319, #1a1412 62%);
+  border-color: #b28c52;
+}
+body:has(.case-theatre) #app .case-overview {
+  background: transparent;
+  box-shadow: none;
+}
+.case-overview h3 { margin-top: 16px; }
