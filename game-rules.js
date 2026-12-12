@@ -70,6 +70,33 @@ const MidnightRules = (() => {
 
   const score = (guess, solution) => solution.reduce((points, value, index) =>
     points + Number(guess?.[index] === value), 0);
+  function restoreLocal(game) {
+    if (!game || !['solo', 'local'].includes(game.mode) || !['play', 'guess', 'result'].includes(game.phase) ||
+        !Array.isArray(game.players) || game.players.length < (game.mode === 'solo' ? 3 : 2) ||
+        game.players.length > 5 || !Array.isArray(game.solution) || game.solution.length !== 5 ||
+        !game.solution.every(value => isIndex(value))) throw Error('Ungültiger Spielstand.');
+    if (game.phase !== 'result' && !isIndex(game.turn, game.players.length)) throw Error('Ungültiger Sitzplatz.');
+    if (!Number.isInteger(game.round) || game.round < 1 || game.round > 6) throw Error('Ungültige Etappe.');
+    if (game.phase === 'play' && (!Number.isInteger(game.actions) || game.actions < 0 || game.actions > budget(game.round))) {
+      throw Error('Ungültiges Zeitbudget.');
+    }
+    for (const player of game.players) {
+      if (!Array.isArray(player?.hand)) throw Error('Ungültige Handkarten.');
+      player.seen ??= [...player.hand];
+      player.notes ??= {};
+      player.room ??= 0;
+      if (!isIndex(player.room)) throw Error('Ungültiger Waggon.');
+    }
+    game.log ??= [];
+    game.reveal ??= game.mode === 'solo';
+    if (!Array.isArray(game.log)) throw Error('Ungültiges Reisetagebuch.');
+    if (game.clock && (game.phase !== 'play' || !Number.isFinite(game.clock.until) || !Array.isArray(game.clock.cards))) {
+      delete game.clock;
+    }
+    if (game.mode === 'local' && game.phase !== 'result') game.reveal = false;
+    return game;
+  }
+
   function compareResults(a, b) {
     return b.score - a.score || b.telegram - a.telegram || a.incorrect - b.incorrect;
   }
@@ -102,5 +129,5 @@ const MidnightRules = (() => {
     };
   }
 
-  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, collectEvidence, clockAnswer, exchange, advance, score, compareResults, resultEntry, resolveCase };
+  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, collectEvidence, clockAnswer, exchange, advance, score, restoreLocal, compareResults, resultEntry, resolveCase };
 })();

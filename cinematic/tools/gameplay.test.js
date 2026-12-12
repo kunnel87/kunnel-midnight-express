@@ -223,7 +223,7 @@ test('Two-player games without a reserve keep their original deal and single nei
 test('Computer clock evidence records one time and hard mode can prioritize new copies', () => {
   const identity = items => items;
   const sampled = [[4, 0, 0], [4, 2, 0], [4, 2, 1]];
-  assert.deepEqual(plain(computer.clockEvidence(sampled, [], 'normal', identity)), [[4, 0, 0]]);
+  assert.deepEqual(plain(computer.clockEvidence(sampled, [], 'easy', identity)), [[4, 0, 0]]);
   assert.deepEqual(plain(computer.clockEvidence(sampled, [sampled[0]], 'hard', identity)), sampled.slice(1));
   assert.deepEqual(plain(computer.clockEvidence([], [], 'hard', identity)), []);
 });

@@ -1,6 +1,8 @@
 # kunnel-midnight-express
  Kunnel Midnight Express – Detective Mystery Game
 
+Version v2.7 enthält den [Regelvergleich und Simulationsbericht](BALANCE-V27.md).
+
 Version v2.6 ergänzt die [filmische Fallauflösung](CASE-RESOLUTION.md).
 
 Version v2.5 ergänzt [private Online-Räume und gemischte Partien](ONLINE-V25.md).
