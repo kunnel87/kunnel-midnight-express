@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { avatarSkin, avatarClothes, diningTables } from '../dining-layout.js';
+import { avatarSkin, avatarClothes } from '../dining-layout.js';
+import { furnishDining } from './dining-art.js';
 
 // GLTFExporter uses FileReader in browsers. Node exposes the same Blob API.
 globalThis.FileReader = class {
@@ -22,6 +23,15 @@ const mats = {
   light: new T.MeshStandardMaterial({ color: 0xffc777, emissive: 0xffa141, emissiveIntensity: 1.65 }),
   moon: new T.MeshStandardMaterial({ color: 0x83aeb8, emissive: 0x34506b, emissiveIntensity: .65 })
 };
+Object.assign(mats, {
+  diningVelvet: new T.MeshPhysicalMaterial({
+    color: 0x67192e, roughness: .8, sheen: .95, sheenColor: new T.Color(0xba5167), sheenRoughness: .64,
+    side: T.DoubleSide
+  }),
+  linen: material(0xe4ccaa, .84),
+  windowGlass: new T.MeshStandardMaterial({ color: 0x9dbede, opacity: .14, transparent: true, roughness: .13, side: T.DoubleSide, depthWrite: false }),
+  crystal: new T.MeshPhysicalMaterial({ color: 0xafcbd3, opacity: .47, transparent: true, roughness: .19, side: T.DoubleSide })
+});
 for (const [name, surface] of Object.entries(mats)) surface.name = name;
 function material(color, roughness, metalness = 0) {
   return new T.MeshStandardMaterial({ color, roughness, metalness });
@@ -59,7 +69,7 @@ function wheels(parent, positions) {
   }));
 }
 
-function wall(parent, side, near) {
+function wall(parent, side, near, dining = false) {
   const layer = near ? group(parent, 'exterior') : parent;
   const z = side * 1.48;
   box(layer, near ? 'dark' : 'wood', 0, 1.27, z, 9.1, 1.05, .13);
@@ -72,7 +82,7 @@ function wall(parent, side, near) {
     for (const offset of [-.49, .49]) box(layer, 'gold', x + offset, 2.36, z, .046, 1.05, .18);
     if (near) box(layer, 'light', x, 2.35, z, .86, .98, .055);
     else {
-      [-.48, .48].forEach(offset => box(layer, 'velvet', x + offset, 2.35, z + .14, .14, 1.02, .10));
+      if (!dining) [-.48, .48].forEach(offset => box(layer, 'velvet', x + offset, 2.35, z + .14, .14, 1.02, .10));
       box(layer, 'wood', x, 1.45, z + .09, .84, .33, .064);
       box(layer, 'gold', x, 1.62, z + .12, .76, .016, .025);
     }
@@ -171,12 +181,12 @@ function wagon(id) {
   [-.25, .73].forEach(z => box(root, 'gold', 0, .873, z, 8.75, .012, .027));
   for (let i = -16; i <= 16; i++) box(root, 'grain', i * .267, .848, 0, .014, .012, 2.94);
   wall(root, 1, true);
-  wall(root, -1, false);
+  wall(root, -1, false, id === 1);
   if (id === 1) {
     const entranceSide = group(root, 'dining-interior-side');
     entranceSide.visible = false;
     const mirroredWall = group(entranceSide, 'window-wall');
-    wall(mirroredWall, -1, false);
+    wall(mirroredWall, -1, false, true);
     mirroredWall.rotation.y = Math.PI;
     const fittings = group(root, 'dining-fittings');
     for (const z of [-1.32, 1.32]) {
@@ -219,11 +229,7 @@ function wagon(id) {
       });
       break;
     case 1:
-      diningTables.forEach(x => {
-        table(root, x, -.82, true);
-        seat(root, x - .58, -.82, Math.PI / 2, 'velvet');
-        seat(root, x + .58, -.82, -Math.PI / 2, 'velvet');
-      });
+      furnishDining(root, mats);
       break;
     case 2:
       [-2.8, .15, 3].forEach(x => {

@@ -128,7 +128,7 @@ export class Inspector {
     return card;
   }
 
-  async open({ title, image, evidence }) {
+  async open({ title, image, evidence, object }) {
     try {
       if (!this.renderer) this.setup();
     } catch { return; }
@@ -138,8 +138,21 @@ export class Inspector {
     const message = this.dialog.querySelector('p');
     message.textContent = '';
     if (!this.dialog.open) this.dialog.showModal();
-    this.canvas.setAttribute('aria-label', 'Drehbare Spielkarte');
-    this.display = this.createCard(title, image);
+    this.canvas.setAttribute('aria-label', object ? 'Drehbarer Gegenstand im Speisewagen' : 'Drehbare Spielkarte');
+    if (object) {
+      const copy = object.clone();
+      copy.position.set(0, 0, 0);
+      copy.updateMatrixWorld(true);
+      const bounds = new T.Box3().setFromObject(copy);
+      const size = bounds.getSize(new T.Vector3());
+      copy.position.sub(bounds.getCenter(new T.Vector3()));
+      this.display = new T.Group();
+      this.display.add(copy);
+      this.display.scale.setScalar(1.48 / Math.max(size.x, size.y, size.z));
+      this.display.rotation.y = -.38;
+    } else {
+      this.display = this.createCard(title, image);
+    }
     this.scene.add(this.display);
     this.camera.position.set(.35, .39, 3.55);
     this.controls.target.set(0, 0, 0);

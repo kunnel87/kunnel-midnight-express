@@ -7,16 +7,18 @@ import gsap from 'gsap';
 import { diningRoom, diningTables } from './dining-layout.js';
 
 export const qualitySettings = {
-  low: { density: .85, shadows: 0, trees: 34, smoke: 12, fps: 30 },
-  medium: { density: 1.15, shadows: 512, trees: 64, smoke: 22, fps: 45 },
-  high: { density: 1.5, shadows: 1024, trees: 94, smoke: 32, fps: 60 },
-  ultra: { density: 2, shadows: 1536, trees: 124, smoke: 46, fps: 60 }
+  low: { density: .85, pixels: 780000, shadows: 0, trees: 34, smoke: 12, fps: 30 },
+  medium: { density: 1.15, pixels: 1350000, shadows: 512, trees: 64, smoke: 22, fps: 45 },
+  high: { density: 1.5, pixels: 2450000, shadows: 1024, trees: 94, smoke: 32, fps: 60 },
+  ultra: { density: 2, pixels: 4200000, shadows: 1536, trees: 124, smoke: 46, fps: 60 }
 };
 
 const asset = name => new URL('./assets/' + name + '.glb', import.meta.url).href;
-const dynamic = /^(wheel|roof|exterior|door-|character-|dining-interior-side)/;
+const dynamic = /^(wheel|roof|exterior|door-|character-|dining-interior-side|dining-object-)/;
 const night = 0x101b2c;
 const dummy = new T.Object3D();
+const diningObjectNames = { lamp: 'Tischlampe', glass: 'Kristallglas', menu: 'Speisekarte' };
+const diningObjectKind = object => object.name.match(/^dining-object-(lamp|glass|menu)/)?.[1];
 
 function batch(group, colliders = true) {
   group.updateMatrixWorld(true);
@@ -30,18 +32,21 @@ function batch(group, colliders = true) {
       }
       if (!child.isMesh) { visit(child); continue; }
       const geometry = child.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, child.matrixWorld));
-      if (!byMaterial.has(child.material)) byMaterial.set(child.material, []);
-      byMaterial.get(child.material).push(geometry);
+      if (!byMaterial.has(child.material)) byMaterial.set(child.material, [[], []]);
+      byMaterial.get(child.material)[geometry.index ? 1 : 0].push(geometry);
       child.removeFromParent();
     }
   }
   visit(group);
-  for (const [material, geometries] of byMaterial) {
-    const merged = new T.Mesh(mergeGeometries(geometries), material);
-    merged.castShadow = colliders && !material.emissive?.getHex();
-    merged.receiveShadow = colliders;
-    group.add(merged);
-    geometries.forEach(geometry => geometry.dispose());
+  for (const [material, partitions] of byMaterial) {
+    for (const geometries of partitions) {
+      if (!geometries.length) continue;
+      const merged = new T.Mesh(mergeGeometries(geometries), material);
+      merged.castShadow = colliders && !material.transparent && !material.emissive?.getHex();
+      merged.receiveShadow = colliders && !material.transparent;
+      group.add(merged);
+      geometries.forEach(geometry => geometry.dispose());
+    }
   }
 }
 
@@ -185,10 +190,11 @@ function terrain(scene) {
 }
 
 export class TrainWorld {
-  constructor(canvas, { onRoom, onCharacter, onQuality }) {
+  constructor(canvas, { onRoom, onCharacter, onQuality, onObject }) {
     this.canvas = canvas;
     this.onRoom = onRoom;
     this.onCharacter = onCharacter;
+    this.onObject = onObject;
     this.onQuality = onQuality;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.scene = new T.Scene();
@@ -236,8 +242,16 @@ export class TrainWorld {
     this.interior = new T.PointLight(0xffb16a, 29, 11, 1.5);
     this.interior.position.set(0, 4.4, 2.5);
     this.scene.add(this.interior);
+    this.diningLights = [-2.9, 0, 2.9].map(offset => {
+      const fixture = new T.PointLight(0xffbf78, 4.7, 5, 1.8);
+      fixture.position.set(-diningRoom * 9.8 + offset, 2.91, -.13);
+      fixture.visible = false;
+      this.scene.add(fixture);
+      return fixture;
+    });
     this.landscape = terrain(this.scene);
     this.loader = new GLTFLoader();
+    this.woodMaps = undefined;
     this.surfaces = new Map(['wood', 'leather', 'velvet', 'carpet'].map(name => [name, surfaceTexture(name)]));
     this.rooms = [];
     this.wheels = [];
@@ -262,14 +276,40 @@ export class TrainWorld {
     canvas.addEventListener('webglcontextrestored', () => this.resize());
   }
 
+  loadDiningMaterials() {
+    this.woodMaps ||= Promise.allSettled(['color', 'normal', 'rough'].map(async channel => {
+      const url = new URL('./assets/materials/wood-' + channel + '.webp', import.meta.url).href;
+      const texture = await new T.TextureLoader().loadAsync(url);
+      texture.flipY = false;
+      texture.anisotropy = 4;
+      if (channel === 'color') texture.colorSpace = T.SRGBColorSpace;
+      return texture;
+    })).then(results => results.map(result => result.value || null));
+    return this.woodMaps;
+  }
+
   async loadRoom(id) {
     const { scene } = await this.loader.loadAsync(asset('wagon-' + id));
     const room = scene.children[0];
+    const wood = id === diningRoom ? await this.loadDiningMaterials() : [];
     room.position.x = -id * 9.8;
     room.userData.room = id;
     room.traverse(child => {
-      const texture = this.surfaces.get(child.material?.name);
-      if (texture) child.material.map = texture;
+      const material = child.material;
+      if (!material) return;
+      const texture = this.surfaces.get(material.name);
+      if (texture) material.map = texture;
+      if (id !== diningRoom) return;
+      if (material.name === 'wood' && wood[0]) {
+        material.color.setHex(0xd18c73);
+        material.map = wood[0];
+        material.normalMap = wood[1] || null;
+        material.normalScale.set(.27, .27);
+        material.roughnessMap = wood[2] || null;
+        material.roughness = .67;
+      }
+      if (material.name === 'diningVelvet' || material.name === 'linen') material.map = this.surfaces.get('velvet');
+      if (material.transparent) material.depthWrite = false;
     });
     batch(room);
     this.train.add(room);
@@ -333,11 +373,30 @@ export class TrainWorld {
     this.canvas.addEventListener('pointerdown', event => { press = [event.clientX, event.clientY]; });
     this.canvas.addEventListener('pointercancel', () => { press = undefined; });
     this.canvas.addEventListener('pointerup', event => {
-      if (!press || Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 7 || this.menu || this.walkMode) return;
+      if (!press || Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 7 || this.menu) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
-      this.ray.setFromCamera(this.pointer, this.isometric ? this.overviewCamera : this.camera);
+      this.ray.setFromCamera(this.pointer, this.isometric && !this.walkMode ? this.overviewCamera : this.camera);
       const hits = this.ray.intersectObject(this.train, true);
+      if (this.walkMode) {
+        if (!this.walkController?.active) return;
+        for (const hit of hits) {
+          if (hit.distance > 3.2) break;
+          if (this.hiddenAncestor(hit.object)) continue;
+          let item = hit.object;
+          while (item && item !== this.train) {
+            const type = diningObjectKind(item);
+            if (type) {
+              this.onObject?.(diningObjectNames[type], item);
+              return;
+            }
+            item = item.parent;
+          }
+          // Stop at opaque surfaces so props cannot be picked through the door or furniture.
+          if (!hit.object.material?.transparent) break;
+        }
+        return;
+      }
       for (const { object } of hits) {
         let node = object;
         let character;
@@ -356,10 +415,30 @@ export class TrainWorld {
     });
   }
 
+  nearbyDiningObjects() {
+    const found = new Map();
+    const position = new T.Vector3();
+    this.rooms[diningRoom]?.traverse(item => {
+      const kind = diningObjectKind(item);
+      if (!kind || this.hiddenAncestor(item)) return;
+      const distance = item.getWorldPosition(position).distanceTo(this.camera.position);
+      if (distance <= 3.2 && distance < (found.get(kind)?.distance ?? Infinity)) {
+        found.set(kind, { item, distance });
+      }
+    });
+    return [...found].map(([kind, { item }]) => [diningObjectNames[kind], item]);
+  }
+
+  hiddenAncestor(node) {
+    for (let item = node; item && item !== this.train; item = item.parent) if (!item.visible) return true;
+    return false;
+  }
+
   quality(name) {
     this.settings = qualitySettings[name] || qualitySettings.medium;
     this.scale = 1;
     this.frameTimes = [];
+    this.updateDiningLights();
     this.renderer.shadowMap.enabled = Boolean(this.settings.shadows);
     this.key.castShadow = Boolean(this.settings.shadows);
     this.key.shadow.map?.dispose();
@@ -374,7 +453,8 @@ export class TrainWorld {
     if (!width || !height || !this.settings) return;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.settings.density) * this.scale);
+    const budget = Math.sqrt(this.settings.pixels / (width * height));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.settings.density, budget) * this.scale);
     this.renderer.setSize(width, height, false);
   }
 
@@ -391,6 +471,12 @@ export class TrainWorld {
     this.cameraFlight = gsap.timeline()
       .to(this.camera.position, { x: goal[0], y: goal[1], z: goal[2], duration, ease: 'power2.inOut' })
       .to(this.controls.target, { x, y: 1.65, z: 0, duration, ease: 'power2.inOut' }, 0);
+  }
+
+  updateDiningLights() {
+    this.diningLights.forEach((light, index) => {
+      light.visible = Boolean(this.walkMode && (this.settings.shadows || index === 1));
+    });
   }
 
   updateCutaway() {
@@ -414,7 +500,10 @@ export class TrainWorld {
     this.key.position.x = center + 5;
     this.key.target.position.x = center;
     this.interior.position.x = center;
-    this.interior.intensity = this.menu ? 9 : this.walkMode ? 22 : 32;
+    this.interior.intensity = this.menu ? 9 : this.walkMode ? 15 : 32;
+    this.key.intensity = this.walkMode ? 1.8 : 2.15;
+    this.ambient.intensity = this.walkMode ? 1.07 : 1.48;
+    this.updateDiningLights();
     this.interior.position.y = this.walkMode ? 3.04 : 4.4;
     this.interior.position.z = this.walkMode ? .25 : 2.5;
   }

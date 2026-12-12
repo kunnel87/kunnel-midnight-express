@@ -124,7 +124,7 @@ export class DiningWalk {
 
   bindInput() {
     window.addEventListener('keydown', event => {
-      if (!this.active || !this.panel.open || !movement.has(event.code) ||
+      if (!this.active || this.panel.hidden || !movement.has(event.code) ||
         event.target.closest?.('input, select, textarea')) return;
       event.preventDefault();
       if (this.access()) this.keys.add(event.code);

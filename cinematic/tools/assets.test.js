@@ -41,3 +41,15 @@ test('The dining interior and five avatar models are exported', async () => {
   const avatars = await nodes('avatars');
   for (let id = 0; id < 5; id++) assert(avatars.includes('character-' + id));
 });
+
+test('The detailed Speisewagen includes inspectable objects and cached PBR wood maps', async () => {
+  const dining = await nodes('wagon-1');
+  for (const kind of ['glass', 'menu', 'lamp']) assert(dining.includes('dining-object-' + kind));
+  const serviceWorker = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
+  for (const kind of ['color', 'normal', 'rough']) {
+    const path = 'materials/wood-' + kind + '.webp';
+    const data = await readFile(new URL(path, assets));
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    assert(serviceWorker.includes(path));
+  }
+});
