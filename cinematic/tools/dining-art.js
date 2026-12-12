@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const beveled = new Map();
 
-export function furnishDining(room, mats) {
+export function furnishCoach(room, mats, id) {
   function surface(parent, geometry, material, x, y, z) {
     const mesh = new T.Mesh(geometry, mats[material]);
     mesh.position.set(x, y, z);
@@ -106,11 +106,29 @@ export function furnishDining(room, mats) {
     }
   }
 
-  function placeTable(parent, x) {
-    const table = group(parent, 'laid-table', x, .86, -.82);
+  function placeTable(parent, x, z) {
+    const table = group(parent, 'laid-table', x, .86, z);
     lathe(table, 'gold', 0, 0, 0, [[.34,0],[.39,.025],[.33,.047],[.15,.074],[.078,.14],[.048,.48],[.108,.546],[.10,.57]]);
     rounded(table, 'wood', 0, .61, 0, .99, .083, .88, .04);
     rounded(table, 'linen', 0, .66, 0, .975, .037, .872, .017);
+    const skirt = group(table, 'draped-linen', 0, .666, 0);
+    for (const side of [-1, 1]) {
+      const key = 'tablecloth' + side;
+      if (!beveled.has(key)) {
+        const cloth = new T.PlaneGeometry(.96, .31, 32, 7);
+        const vertices = cloth.attributes.position;
+        for (let i = 0; i < vertices.count; i++) {
+          const u = vertices.getX(i);
+          const height = vertices.getY(i) + .155;
+          const fold = .033 * Math.cos(u * 57) * (1 - height / .31);
+          vertices.setXYZ(i, u, height - .31, side * (.431 + fold));
+        }
+        cloth.computeVertexNormals();
+        beveled.set(key, cloth);
+      }
+      const cloth = surface(skirt, beveled.get(key), 'linen', 0, 0, 0);
+      if (side < 0) cloth.material.side = T.DoubleSide;
+    }
     rounded(table, 'diningVelvet', 0, .686, 0, .277, .016, .898, .008);
     const lantern = group(table, 'dining-object-lamp', 0, .685, -.235);
     lathe(lantern, 'gold', 0, 0, 0, [[.093,0],[.107,.018],[.078,.037],[.035,.059],[.023,.196],[.052,.216]]);
@@ -136,13 +154,139 @@ export function furnishDining(room, mats) {
     }
   }
 
+  function bar(parent) {
+    const bar = group(parent, 'carved-service-bar', 3.47, .84, -.83);
+    rounded(bar, 'wood', 0, .52, 0, 1.48, 1.02, .78, .121);
+    rounded(bar, 'grain', 0, 1.035, .006, 1.62, .106, .876, .051);
+    rounded(bar, 'gold', 0, .16, .391, 1.26, .038, .054, .018);
+    rounded(bar, 'gold', 0, .948, .39, 1.32, .03, .048, .014);
+    for (const x of [-.47, 0, .47]) {
+      frame(bar, x, .54, .394, .365, .58, .062);
+      rounded(bar, 'wood', x, .54, .396, .298, .508, .048, .019);
+      const diamond = rounded(bar, 'gold', x, .54, .424, .073, .073, .013, .006);
+      diamond.rotation.z = Math.PI / 4;
+    }
+    const back = group(bar, 'bottle-cabinet', .1, 0, -.54);
+    rounded(back, 'wood', 0, 1.49, 0, 1.29, .86, .15, .043);
+    for (const y of [1.19, 1.52, 1.84]) {
+      rounded(back, 'gold', 0, y, .115, 1.22, .029, .23, .008);
+      for (let i = 0; i < 6; i++) {
+        const x = -.49 + i * .196;
+        const bottle = lathe(back, i % 2 ? 'bottleBrown' : 'bottleGreen', x, y + .02, .14,
+          [[.055,0],[.062,.019],[.058,.132],[.043,.164],[.026,.182],[.024,.229],[.029,.242],[0,.242]]);
+        bottle.scale.y = .79 + (i % 3) * .097;
+        rounded(back, 'cream', x, y + .103, .199, .071, .054, .011, .005);
+      }
+    }
+    for (const x of [-.42, .42]) {
+      lathe(bar, 'gold', x, 0, .55, [[.13,0],[.14,.026],[.073,.056],[.033,.12],[.037,.51],[.118,.567]]);
+      lathe(bar, 'diningVelvet', x, .569, .55, [[0,0],[.16,0],[.175,.039],[.16,.085],[.14,.094],[0,.098]]);
+    }
+  }
+
+  function salon(parent) {
+    for (const x of [-2.72, -.45, 1.86]) {
+      for (const side of [-1, 1]) diningChair(parent, x + .59 * side, -.87, -side * Math.PI / 2, 'leather');
+      lathe(parent, 'gold', x, .86, -.87, [[.24,0],[.27,.026],[.09,.086],[.045,.43],[.094,.49]]);
+      rounded(parent, 'wood', x, 1.39, -.87, .92, .084, .72, .041);
+      rounded(parent, 'paper', x + .16, 1.444, -.88, .25, .026, .18, .008).rotation.y = .31;
+      lathe(parent, 'light', x - .26, 1.44, -.95, [[.04,0],[.068,.022],[.093,.16],[.056,.24],[.048,.24]]);
+    }
+    const console = group(parent, 'salon-sideboard', 3.48, .85, -.95);
+    rounded(console, 'wood', 0, .45, 0, 1.47, .89, .67, .063);
+    rounded(console, 'grain', 0, .92, .01, 1.53, .077, .71, .028);
+    for (const x of [-.47, 0, .47]) frame(console, x, .5, .338, .405, .60, .058);
+    for (const x of [-.44, .44]) rounded(console, 'gold', x, .57, .365, .098, .032, .027, .011);
+    lathe(console, 'bottleGreen', .31, .989, 0, [[.079,0],[.083,.04],[.073,.142],[.048,.24],[.049,.28]]);
+    lathe(console, 'light', -.43, 1.02, .12, [[.04,0],[.078,.14],[.113,.20],[.059,.29]]);
+  }
+
+  function sleeper(parent) {
+    for (const x of [-2.93, -.13, 2.67]) {
+      const berth = group(parent, 'sleeping-berth', x, .85, -.99);
+      rounded(berth, 'wood', 0, .27, 0, 2.13, .52, .87, .053);
+      rounded(berth, 'linen', 0, .561, .006, 2.04, .135, .79, .062);
+      rounded(berth, 'linen', -.69, .675, .003, .43, .14, .56, .064).rotation.y = -.045;
+      rounded(berth, 'diningVelvet', .31, .653, .012, 1.38, .135, .82, .047);
+      rounded(berth, 'diningVelvet', .46, .601, .416, 1.20, .194, .039, .015);
+      for (const dx of [-.108, .117]) rounded(berth, 'gold', .47, .581 + dx * .35, .439, 1.19, .010, .013, .003);
+      rounded(berth, 'wood', -1.083, .64, 0, .077, .89, .88, .035);
+      rounded(berth, 'gold', -1.09, 1.08, .01, .088, .035, .884, .012);
+      rounded(berth, 'wood', 1.16, 1.02, -.04, .086, 2.04, .83, .031);
+      rounded(berth, 'gold', 1.164, 1.01, .381, .093, 1.83, .028, .009);
+      lathe(berth, 'light', -.73, 1.29, -.335, [[.031,0],[.069,.016],[.085,.106],[.049,.214]]);
+    }
+  }
+
+  function luggage(parent) {
+    function trunk(root, x, y, z, width, material) {
+      rounded(root, material, x, y, z, width, .395, .57, .059);
+      rounded(root, 'wood', x, y + .169, z, width + .016, .074, .584, .032);
+      for (const dx of [-width * .34, width * .34]) {
+        rounded(root, 'gold', x + dx, y, z + .292, .042, .367, .024, .012);
+        rounded(root, 'gold', x + dx, y + .208, z, .043, .021, .557, .009);
+      }
+      rounded(root, 'gold', x, y + .151, z + .298, .083, .078, .032, .011);
+      rounded(root, 'grain', x, y + .076, z + .308, .16, .025, .04, .014);
+    }
+    for (const [index, x] of [-3.35, -1.66, .05, 1.75, 3.45].entries()) {
+      const rack = group(parent, 'brass-luggage-rack', x, .85, -.92);
+      for (const y of [.23, 1.19]) {
+        rounded(rack, 'wood', 0, y, 0, 1.46, .076, .83, .034);
+        rounded(rack, 'gold', 0, y + .061, .437, 1.47, .037, .033, .013);
+      }
+      for (const side of [-1, 1]) {
+        lathe(rack, 'gold', side * .70, 0, .412, [[.033,0],[.038,.052],[.023,.10],[.023,1.58],[.031,1.63]]);
+      }
+      trunk(rack, -.13, .47, -.014, .99, index % 2 ? 'leather' : 'grain');
+      trunk(rack, .14, .895, .025, .74, index % 2 ? 'grain' : 'leather');
+      if (index % 2 === 0) trunk(rack, .04, 1.46, -.02, .77, 'diningVelvet');
+    }
+  }
+
+  function library(parent) {
+    for (const [row, x] of [-3.77, -2.80, -1.82, 1.69, 2.67, 3.66].entries()) {
+      const shelf = group(parent, 'inlaid-bookshelf', x, .85, -1.17);
+      rounded(shelf, 'wood', 0, 1.04, -.12, .91, 2.08, .42, .036);
+      for (const side of [-1, 1]) {
+        rounded(shelf, 'wood', side * .408, 1.04, .118, .096, 2.08, .47, .027);
+        rounded(shelf, 'gold', side * .404, 1.07, .354, .023, 1.94, .023, .008);
+      }
+      for (let level = 0; level < 4; level++) {
+        const y = .37 + level * .411;
+        rounded(shelf, 'wood', 0, y, .115, .821, .047, .45, .012);
+        rounded(shelf, 'gold', 0, y - .018, .343, .802, .019, .025, .009);
+        for (let i = 0; i < 6; i++) {
+          const material = ['diningVelvet', 'leather', 'grain', 'bottleGreen'][(row + level + i) % 4];
+          const dx = (i - 2.5) * .114;
+          const h = .217 + (i % 3) * .028;
+          rounded(shelf, material, dx, y + .031 + h / 2, .14, .093, h, .217, .018);
+          rounded(shelf, 'gold', dx, y + .043 + h * .65, .25, .072, .011, .012, .004);
+        }
+      }
+      frame(shelf, 0, .195, .342, .60, .21, .044);
+    }
+    diningChair(parent, -.81, -.91, Math.PI / 2, 'leather');
+    diningChair(parent, .66, -.91, -Math.PI / 2, 'leather');
+    lathe(parent, 'gold', -.08, .85, -.87, [[.26,0],[.27,.025],[.09,.105],[.05,.48],[.14,.55]]);
+    rounded(parent, 'wood', -.08, 1.44, -.87, .97, .076, .73, .038);
+    rounded(parent, 'paper', .12, 1.495, -.87, .29, .026, .23, .008).rotation.y = -.37;
+    lathe(parent, 'bottleGreen', -.39, 1.501, -.97, [[.086,0],[.095,.032],[.033,.048],[.018,.199],[.078,.22],[.111,.29],[.092,.36]]);
+  }
+
   windowRow(room, false);
   windowRow(room.getObjectByName('dining-interior-side'), true);
-  for (const x of [-3.2, -1.1, 1.05, 3.12]) {
-    placeTable(room, x);
-    diningChair(room, x - .58, -.82, Math.PI / 2, 'diningVelvet');
-    diningChair(room, x + .58, -.82, -Math.PI / 2, 'leather');
-  }
+  if (id === 1) {
+    for (const [z, row] of [[-.91, [-3.02, -.84, 1.24]], [.91, [-2.6, -.24, 2.03]]]) {
+      for (const x of row) {
+        placeTable(room, x, z);
+        diningChair(room, x - .58, z, Math.PI / 2, 'diningVelvet');
+        diningChair(room, x + .58, z, -Math.PI / 2, 'diningVelvet');
+      }
+    }
+    bar(room);
+  } else [salon, null, sleeper, luggage, library][id](room);
+
   const ceiling = room.getObjectByName('roof');
   rounded(ceiling, 'linen', 0, 3.302, 0, 8.95, .15, 2.79, .068);
   for (const side of [-1, 1]) rounded(ceiling, 'gold', 0, 3.219, side * 1.15, 8.77, .026, .031, .012);
