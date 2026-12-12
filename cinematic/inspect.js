@@ -138,6 +138,7 @@ export class Inspector {
     const message = this.dialog.querySelector('p');
     message.textContent = '';
     if (!this.dialog.open) this.dialog.showModal();
+    this.canvas.setAttribute('aria-label', 'Drehbare Spielkarte');
     this.display = this.createCard(title, image);
     this.scene.add(this.display);
     this.camera.position.set(.35, .39, 3.55);
@@ -160,6 +161,7 @@ export class Inspector {
       const model = scene.getObjectByName('evidence-' + evidence);
       if (!model) return;
       this.clear();
+      this.canvas.setAttribute('aria-label', 'Drehbares 3D-Beweismittel');
       this.display = model.clone();
       this.display.scale.setScalar(1.35);
       this.display.rotation.y = -.85;
