@@ -81,3 +81,24 @@ body:not(.cinematic-ready) .cinematic-stage { display: none; }
 @media (max-width: 500px) {
   .cinematic-rooms button { min-width: 70px; padding: 5px; font-size: .84em; }
 }
+.walk-controls { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.walk-controls[hidden] { display: none; }
+.walk-status, .walk-help {
+  position: absolute; padding: 5px 8px; border: 1px solid #796644;
+  border-radius: 6px; background: #101814e8; color: #ffe2ad; font-size: .82rem;
+}
+.walk-status { left: 9px; top: 9px; }
+.walk-help { right: 9px; bottom: 9px; }
+.walk-stick {
+  display: none; pointer-events: auto; touch-action: none; position: absolute; bottom: 15px; left: 15px;
+  width: 76px; height: 76px; border: 2px solid #d5b171ae; border-radius: 50%;
+  background: #121b17ab; align-items: center; justify-content: center;
+}
+.walk-stick span { display: block; width: 31px; height: 31px; border: 1px solid #f1d59d; border-radius: 50%; background: #bf985ed9; }
+.walk-stick[aria-disabled="true"] { opacity: .46; }
+.cinematic-board-dialog[data-walking] .cinematic-rooms { display: none; }
+.cinematic-board-dialog[data-walking] .cinematic-board-view canvas { cursor: grab; }
+@media (pointer: coarse) {
+  .walk-stick { display: flex; }
+  .walk-help { display: none; }
+}

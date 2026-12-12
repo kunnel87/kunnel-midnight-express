@@ -25,13 +25,19 @@ test('Each wagon has separate cutaway parts, doors, wheels and a poseable passen
   assert.equal((await nodes('locomotive')).filter(name => name === 'wheel').length, 10);
 });
 
-test('All seven GLBs are included in the offline cache', async () => {
+test('All GLBs are included in the offline cache', async () => {
   const worker = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
   const props = await nodes('evidence');
   for (let id = 0; id < 5; id++) assert(props.includes('evidence-' + id));
-  for (const name of ['locomotive', 'evidence', ...[0, 1, 2, 3, 4].map(id => 'wagon-' + id)]) {
+  for (const name of ['locomotive', 'evidence', 'avatars', ...[0, 1, 2, 3, 4].map(id => 'wagon-' + id)]) {
     assert(worker.includes(`cinematic/assets/${name}.glb`), name);
   }
   assert(worker.includes('cinematic/cinematic.bundle.js'));
   assert(worker.includes('cinematic/cinematic.css'));
+});
+
+test('The dining interior and five avatar models are exported', async () => {
+  assert((await nodes('wagon-1')).includes('dining-interior-side'));
+  const avatars = await nodes('avatars');
+  for (let id = 0; id < 5; id++) assert(avatars.includes('character-' + id));
 });

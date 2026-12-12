@@ -1,6 +1,8 @@
 import { TrainWorld } from './world.js';
 import { Inspector } from './inspect.js';
 import { TrainAudio } from './sound.js';
+import { DiningWalk } from './first-person.js';
+import { diningRoom } from './dining-layout.js';
 
 const app = document.getElementById('app');
 const header = document.querySelector('main > header');
@@ -17,7 +19,36 @@ stage.className = 'cinematic-stage';
 stage.innerHTML = '<canvas aria-label="Interaktive Zugansicht"></canvas>';
 header.append(stage);
 
-let world, loaded, activeRoom = 0, roomDialog, mode = 'menu', scheduled = false;
+let world, loaded, activeRoom = 0, roomDialog, walk, mode = 'menu', scheduled = false;
+
+function playerState() {
+  if (typeof onlineView !== 'undefined' && onlineView) {
+    const { game, player, uid, connected, pending, requested } = onlineView;
+    const playerIndex = game?.order?.indexOf(uid) ?? -1;
+    const avatars = game?.avatars || game?.order?.map((_, index) => index) || [];
+    return {
+      key: onlineView.code + ':' + uid,
+      room: player?.room,
+      playing: game?.phase === 'play',
+      allowed: game?.phase === 'play' && connected && game.active === uid && !pending && !requested && !player?.challenge,
+      avatar: avatars[playerIndex] ?? 0,
+      visitors: Array.from(avatars).filter((_, index) => index !== playerIndex)
+    };
+  }
+  const game = typeof g === 'undefined' ? undefined : g;
+  const player = game?.players[game.turn];
+  const selection = game?.avatar || 0;
+  const avatars = Array.from({ length: game?.players.length || 0 }, (_, index) => (selection + index) % 5);
+  return {
+    key: player,
+    room: player?.room,
+    playing: game?.phase === 'play' && game?.reveal,
+    allowed: game?.phase === 'play' && game?.reveal,
+    avatar: avatars[game?.turn] ?? selection,
+    visitors: avatars.filter((_, index) => index !== game?.turn)
+  };
+}
+
 function useFallback() {
   document.body.classList.remove('cinematic-ready');
   document.body.classList.add('cinematic-fallback');
@@ -27,7 +58,8 @@ function useFallback() {
 
 const handleRoom = id => {
   const button = app.querySelectorAll('.roomgallery button')[id];
-  if (!button || button.disabled) {
+  if (walk?.active || walk?.pending) return;
+  if (!button || button.disabled || !playerState().allowed) {
     world?.setMode(false, id);
     return;
   }
@@ -47,7 +79,8 @@ async function initialize() {
     loaded = true;
     document.body.classList.add('cinematic-ready');
     update();
-    await Promise.allSettled([world.loadLocomotive(), ...[1, 2, 3, 4].map(id => world.loadRoom(id))]);
+    await Promise.allSettled([world.loadLocomotive(), world.loadAvatars(), ...[1, 2, 3, 4].map(id => world.loadRoom(id))]);
+    updateRooms();
   } catch {
     useFallback();
   }
@@ -58,16 +91,43 @@ function openBoard() {
   if (!roomDialog) {
     roomDialog = document.createElement('dialog');
     roomDialog.className = 'cinematic-board-dialog';
-    roomDialog.innerHTML = `<div class="cinematic-board-top"><strong>3D-Zug</strong><button class="secondary" type="button" aria-label="Kamera zurücksetzen">Kamera ↺</button><button type="button">Schließen</button></div>
-      <div class="cinematic-board-view"></div><div class="cinematic-board-controls"><div class="cinematic-rooms" aria-label="Waggons"></div><div class="cinematic-actions" aria-label="Verfügbare Aktionen"></div></div>`;
+    roomDialog.innerHTML = `<div class="cinematic-board-top"><strong>3D-Zug</strong><button class="secondary" type="button" aria-label="Kamera zurücksetzen">Kamera ↺</button><button class="secondary enter-dining" type="button" disabled>Ego-Perspektive</button><button type="button">Schließen</button></div>
+      <div class="cinematic-board-view"><div class="walk-controls" hidden>
+      <span class="walk-status" role="status"></span>
+      <span class="walk-help">WASD · Maus ziehen</span>
+      <div class="walk-stick" role="group" aria-label="Joystick für Bewegung"><span></span></div>
+      </div></div><div class="cinematic-board-controls"><div class="cinematic-rooms" aria-label="Waggons"></div><div class="cinematic-actions" aria-label="Verfügbare Aktionen"></div></div>`;
     document.body.append(roomDialog);
-    const [reset, close] = roomDialog.querySelectorAll('button');
-    reset.onclick = () => world.setMode(false, Number(app.querySelector('.scene')?.dataset.room || 0), false, true);
+    const [reset, perspective, close] = roomDialog.querySelectorAll('button');
+    walk = new DiningWalk(world, roomDialog, () => {
+      const state = playerState();
+      return state.room === diningRoom && state.allowed;
+    }, sound);
+    world.walkController = walk;
+    reset.onclick = () => {
+      walk.exit();
+      world.setMode(false, Number(app.querySelector('.scene')?.dataset.room || 0), false, true);
+      updateRooms();
+    };
+    perspective.onclick = () => {
+      if (walk.active || walk.pending) walk.exit();
+      else {
+        const state = playerState();
+        if (state.room !== diningRoom || !state.playing || !world.rooms[diningRoom]) return;
+        walk.enter(state.avatar, state.visitors, state.key);
+      }
+      updateRooms();
+    };
     close.onclick = () => roomDialog.close();
-    roomDialog.addEventListener('close', update);
+    roomDialog.addEventListener('close', () => {
+      walk.exit();
+      world.isometric = false;
+      update();
+    });
   }
   roomDialog.querySelector('.cinematic-board-view').append(stage);
   roomDialog.showModal();
+  world.isometric = true;
   world.setMode(false, activeRoom, false, true);
   updateRooms();
 }
@@ -75,6 +135,12 @@ function openBoard() {
 function updateRooms() {
   if (!roomDialog?.open) return;
   const container = roomDialog.querySelector('.cinematic-rooms');
+  const perspective = roomDialog.querySelector('.enter-dining');
+  const inside = walk?.active || walk?.pending;
+  const stateNow = playerState();
+  perspective.textContent = inside ? 'Zugübersicht' : 'Ego-Perspektive';
+  perspective.disabled = !inside && !(stateNow.playing && stateNow.room === diningRoom && world.rooms[diningRoom]);
+  perspective.title = perspective.disabled ? 'Ego-Perspektive im Speisewagen verfügbar' : '';
   const buttons = [...app.querySelectorAll('.roomgallery button')];
   if (!container.childElementCount) {
     ['Salon', 'Speisewagen', 'Schlafabteil', 'Gepäckwagen', 'Bibliothek'].forEach((label, id) => {
@@ -88,10 +154,11 @@ function updateRooms() {
   }
   [...container.children].forEach((button, id) => {
     button.setAttribute('aria-pressed', String(id === world.room));
-    button.dataset.available = String(Boolean(buttons[id] && !buttons[id].disabled));
+    button.dataset.available = String(!inside && Boolean(buttons[id] && !buttons[id].disabled));
+    button.disabled = Boolean(inside);
   });
   const actions = roomDialog.querySelector('.cinematic-actions');
-  const originals = [...app.querySelectorAll('.roomactions button, .end-turn')].filter(button => !button.disabled);
+  const originals = stateNow.allowed ? [...app.querySelectorAll('.roomactions button, .end-turn')].filter(button => !button.disabled) : [];
   const names = originals.map(button => button.textContent.trim());
   const state = names.join('\n');
   if (actions.dataset.state !== state) {
@@ -103,7 +170,7 @@ function updateRooms() {
       button.onclick = () => {
         roomDialog.close();
         const available = [...app.querySelectorAll('.roomactions button, .end-turn')].filter(item => !item.disabled);
-        if (available[index]?.textContent.trim() === label) available[index].click();
+        if (playerState().allowed && available[index]?.textContent.trim() === label) available[index].click();
       };
       return button;
     }));
@@ -125,6 +192,12 @@ function update() {
     if (stage.parentElement !== host) host.prepend(stage);
     world.setMode(mode === 'menu', activeRoom);
   } else {
+    const state = playerState();
+    if (!state.playing) {
+      roomDialog.close();
+      return;
+    }
+    if (state.room !== diningRoom && (walk?.active || walk?.pending)) walk.exit();
     if (world.room !== activeRoom && activeRoom !== previousRoom) world.setMode(false, activeRoom);
     updateRooms();
   }

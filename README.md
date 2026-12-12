@@ -50,3 +50,5 @@ Längere Kartenlisten, Notizen und die Fallauflösung haben Seitentasten.
 ## Cinematic 3D Edition
 
 [Bedienung, Build und offene 3D-Assets](cinematic/README.md).
+
+[Immersive-Prototyp: Speisewagen, Steuerung und Firebase-Figurenwahl](cinematic/IMMERSIVE.md).

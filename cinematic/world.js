@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import gsap from 'gsap';
+import { diningRoom, diningTables } from './dining-layout.js';
 
 export const qualitySettings = {
   low: { density: .85, shadows: 0, trees: 34, smoke: 12, fps: 30 },
@@ -13,7 +14,7 @@ export const qualitySettings = {
 };
 
 const asset = name => new URL('./assets/' + name + '.glb', import.meta.url).href;
-const dynamic = /^(wheel|roof|exterior|door-|character-)/;
+const dynamic = /^(wheel|roof|exterior|door-|character-|dining-interior-side)/;
 const night = 0x101b2c;
 const dummy = new T.Object3D();
 
@@ -206,6 +207,8 @@ export class TrainWorld {
     pmrem.dispose();
     this.camera = new T.PerspectiveCamera(42, 1, .1, 145);
     this.camera.position.set(14, 6, 13);
+    this.scene.add(this.camera);
+    this.overviewCamera = new T.OrthographicCamera(-12, 12, 6, -6, .1, 145);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
@@ -272,8 +275,38 @@ export class TrainWorld {
     this.train.add(room);
     this.registerMovingParts(room);
     this.rooms[id] = room;
+    if (id === diningRoom) {
+      this.diningVisitors = new T.Group();
+      room.add(this.diningVisitors);
+    }
     this.updateCutaway();
     return room;
+  }
+
+  async loadAvatars() {
+    const { scene } = await this.loader.loadAsync(asset('avatars'));
+    this.avatarModels = Array.from({ length: 5 }, (_, id) => scene.getObjectByName('character-' + id));
+  }
+
+  showDiningVisitors(avatars) {
+    if (!this.diningVisitors || !this.avatarModels) return;
+    this.diningVisitors.clear();
+    this.visitorRigs = [];
+    avatars.slice(0, 4).forEach((id, index) => {
+      const model = this.avatarModels[id]?.clone();
+      if (!model) return;
+      model.position.set(diningTables[index] - .58, .62, -.82);
+      model.rotation.y = Math.PI / 2;
+      let head, arm;
+      model.traverse(part => {
+        if (part.name.startsWith('head')) head = part;
+        if (part.name.startsWith('arm-right')) arm = part;
+        if (part.name.startsWith('leg-')) part.rotation.x = -1.02;
+        if (part.name.startsWith('arm-')) part.rotation.x = -.52;
+      });
+      this.diningVisitors.add(model);
+      if (head && arm) this.visitorRigs.push({ head, arm, index });
+    });
   }
 
   async loadLocomotive() {
@@ -300,10 +333,10 @@ export class TrainWorld {
     this.canvas.addEventListener('pointerdown', event => { press = [event.clientX, event.clientY]; });
     this.canvas.addEventListener('pointercancel', () => { press = undefined; });
     this.canvas.addEventListener('pointerup', event => {
-      if (!press || Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 7 || this.menu) return;
+      if (!press || Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 7 || this.menu || this.walkMode) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
-      this.ray.setFromCamera(this.pointer, this.camera);
+      this.ray.setFromCamera(this.pointer, this.isometric ? this.overviewCamera : this.camera);
       const hits = this.ray.intersectObject(this.train, true);
       for (const { object } of hits) {
         let node = object;
@@ -353,7 +386,7 @@ export class TrainWorld {
     this.updateCutaway();
     const x = menu ? 4 : -room * 9.8;
     this.cameraFlight?.kill();
-    const goal = menu ? [14, 5.2, 12] : [x + 5.1, 5.8, 7.9];
+    const goal = menu ? [14, 5.2, 12] : this.isometric ? [x + 8.2, 9.85, 8.2] : [x + 5.1, 5.8, 7.9];
     const duration = this.reduced.matches || immediate ? 0 : .9;
     this.cameraFlight = gsap.timeline()
       .to(this.camera.position, { x: goal[0], y: goal[1], z: goal[2], duration, ease: 'power2.inOut' })
@@ -363,8 +396,13 @@ export class TrainWorld {
   updateCutaway() {
     this.rooms.forEach((wagon, i) => {
       const cutaway = !this.menu && i === this.room;
+      const inside = Boolean(this.walkMode && i === diningRoom);
+      if (i === diningRoom && this.diningVisitors) this.diningVisitors.visible = inside;
       wagon.traverse(child => {
-        if (child.name === 'roof' || child.name === 'exterior') child.visible = !cutaway;
+        if (child.name === 'roof') child.visible = inside || !cutaway;
+        if (child.name === 'exterior') child.visible = !cutaway;
+        if (child.name === 'dining-interior-side') child.visible = inside;
+        if (i === diningRoom && child.name.startsWith('character-') && child.parent === wagon) child.visible = !inside;
         if (child.name.startsWith('door-')) {
           gsap.killTweensOf(child.rotation);
           gsap.to(child.rotation, { y: cutaway ? (child.name === 'door-left' ? -.92 : .92) : 0,
@@ -376,7 +414,9 @@ export class TrainWorld {
     this.key.position.x = center + 5;
     this.key.target.position.x = center;
     this.interior.position.x = center;
-    this.interior.intensity = this.menu ? 9 : 32;
+    this.interior.intensity = this.menu ? 9 : this.walkMode ? 22 : 32;
+    this.interior.position.y = this.walkMode ? 3.04 : 4.4;
+    this.interior.position.z = this.walkMode ? .25 : 2.5;
   }
 
   frame(timestamp) {
@@ -401,8 +441,28 @@ export class TrainWorld {
     if (this.autoCamera && this.menu && !reduced && !this.cameraFlight?.isActive()) {
       this.camera.position.set(11 + Math.sin(now * .23) * 4.2, 4.7 + Math.sin(now * .19) * 1.05, 11 + Math.cos(now * .23) * 2.0);
     }
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.walkMode) {
+      this.walkController?.step(Math.min(elapsed / 1000, .05), now);
+      if (!reduced) for (const { head, arm, index } of this.visitorRigs || []) {
+        head.rotation.y = Math.sin(now * .85 + index * 1.4) * .27;
+        arm.rotation.x = -.52 + Math.sin(now * 1.3 + index * 2.1) * .13;
+      }
+    }
+    else this.controls.update();
+    if (this.isometric && !this.walkMode) {
+      const camera = this.overviewCamera;
+      const halfHeight = this.camera.position.distanceTo(this.controls.target) * .38;
+      camera.left = -halfHeight * this.camera.aspect;
+      camera.right = -camera.left;
+      camera.top = halfHeight;
+      camera.bottom = -halfHeight;
+      camera.position.copy(this.camera.position);
+      camera.quaternion.copy(this.camera.quaternion);
+      camera.updateProjectionMatrix();
+      this.renderer.render(this.scene, camera);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.canvas.dataset.rendered = 'true';
   }
 

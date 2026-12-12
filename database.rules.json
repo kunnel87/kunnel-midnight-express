@@ -19,6 +19,13 @@
         "public": {
           ".read": "auth != null && (data.parent().child('seats/1').val() === auth.uid || data.parent().child('seats/2').val() === auth.uid || data.parent().child('seats/3').val() === auth.uid || data.parent().child('seats/4').val() === auth.uid)"
         },
+        "avatars": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('public/phase').val() === 'lobby' && (data.parent().parent().child('host').val() === auth.uid || data.parent().parent().child('seats/1').val() === auth.uid || data.parent().parent().child('seats/2').val() === auth.uid || data.parent().parent().child('seats/3').val() === auth.uid || data.parent().parent().child('seats/4').val() === auth.uid)",
+            ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1 || newData.val() === 2 || newData.val() === 3 || newData.val() === 4)"
+          }
+        },
         "private": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid"

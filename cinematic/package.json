@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "models": "node tools/models.js",
-    "test": "node --test tools/assets.test.js",
+    "test": "node --test tools/*.test.js",
     "build": "node tools/build.js"
   },
   "dependencies": {
