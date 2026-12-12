@@ -397,6 +397,12 @@ ambientSound.onclick = () => {
   ambientSound.setAttribute('aria-pressed', String(sound.enabled));
 };
 app.addEventListener('click', event => {
+  if (director?.busy && event.target.closest('.roomgallery button')) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}, true);
+app.addEventListener('click', event => {
   if (event.target.closest('.suspects button')) sound.cue('step');
   const pageButton = event.target.closest('.page-controls button');
   if (pageButton) {
