@@ -23,7 +23,9 @@ const MidnightOnline = (() => {
     room.private = Object.fromEntries(order.map(uid => [uid, { hand: [], room: 0 }]));
     randomize(deck).forEach((card, i) => hand(room, order[i % order.length]).hand.push(card));
     order.forEach(uid => { hand(room, uid).seen = [...hand(room, uid).hand]; });
+    const { hostPresence } = room.public;
     room.public = { phase: 'play', order, round: 1, turn: 0, actions: 4, active: order[0], revision: 0 };
+    if (hostPresence) room.public.hostPresence = hostPresence;
   }
 
   function apply(room, uid, request, rules) {
