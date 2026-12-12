@@ -1,6 +1,6 @@
 /* The host reduces requests against one Firebase transaction snapshot. */
 const MidnightOnline = (() => {
-  const members = room => [room.host, ...Object.values(room.seats || {})];
+  const members = room => [...new Set([room.host, ...Object.values(room.seats || {})].filter(uid => typeof uid === 'string' && uid.length))];
   const hand = (room, uid) => room.private[uid];
   // RTDB treats null and empty collections as absent.
   const cards = value => Object.values(value || {});
@@ -13,18 +13,12 @@ const MidnightOnline = (() => {
   function start(room, categories, randomize) {
     const order = members(room);
     if (room.public.phase !== 'lobby' || order.length < 2 || order.length > 5) return;
-    const solution = categories.map(category => randomize(category.map((_, i) => i))[0]);
-    const deck = [];
-    categories.forEach((category, c) => category.forEach((_, i) => {
-      deck.push([c, i, 0]);
-      if (solution[c] !== i) deck.push([c, i, 1]);
-    }));
+    const { solution, hands } = MidnightRules.deal(categories, order.length, randomize);
     room.secret = { solution };
-    room.private = Object.fromEntries(order.map(uid => [uid, { hand: [], room: 0 }]));
-    randomize(deck).forEach((card, i) => hand(room, order[i % order.length]).hand.push(card));
+    room.private = Object.fromEntries(order.map((uid, index) => [uid, { hand: hands[index], room: 0 }]));
     order.forEach(uid => { hand(room, uid).seen = [...hand(room, uid).hand]; });
     const { hostPresence } = room.public;
-    room.public = { phase: 'play', order, round: 1, turn: 0, actions: 4, active: order[0], revision: 0 };
+    room.public = { phase: 'play', order, round: 1, turn: 0, actions: MidnightRules.budget(1), active: order[0], revision: 0 };
     if (hostPresence) room.public.hostPresence = hostPresence;
     room.public.avatars = order.map((uid, index) => {
       const selection = room.avatars?.[uid];
@@ -39,8 +33,7 @@ const MidnightOnline = (() => {
       return 'Der Spielstand hat sich geändert. Bitte versuche es erneut.';
     }
     const player = hand(room, uid);
-    const others = game.order.filter(id => id !== uid);
-    const next = game.order[(game.turn + 1) % game.order.length];
+    const next = game.order[MidnightRules.nextSeat(game.turn, game.order.length)];
     const addLog = message => {
       game.log = [`Ermittler ${game.turn + 1}: ${message}`, ...cards(game.log)].slice(0, 30);
     };
@@ -51,7 +44,7 @@ const MidnightOnline = (() => {
         const solution = room.secret.solution;
         game.result = {
           solution,
-          scores: game.order.map(id => hand(room, id).guess.filter((v, i) => v === solution[i]).length)
+          scores: game.order.map(id => MidnightRules.score(hand(room, id).guess, solution))
         };
         game.phase = 'result';
         delete game.active;
@@ -68,52 +61,52 @@ const MidnightOnline = (() => {
 
     switch (type) {
       case 'visit':
-        if (!Number.isInteger(value) || value < 0 || value > 4) return 'Unbekanntes Abteil.';
+        if (!MidnightRules.isIndex(value)) return 'Unbekanntes Abteil.';
         player.room = value;
         delete player.evidence;
         break;
       case 'investigate':
       case 'neighbor':
       case 'clock': {
-        const neighbor = type === 'neighbor';
-        const clock = type === 'clock' || (roomIndex === 4 && !neighbor);
-        const category = clock ? 4 : roomIndex;
-        const key = `${category}-${Number(neighbor)}`;
-        const cost = neighbor ? 1 : rules.costs[category];
-        if (game.actions < cost || used[key]) return 'Diese Ermittlung ist nicht verfügbar.';
-        const pool = (neighbor ? [next] : others).flatMap(id =>
-          hand(room, id).hand.filter(card => card[0] === category).map(card => ({ card, owner: id })));
-        const picks = rules.shuffle(pool).slice(0, clock ? 3 : neighbor ? 1 : rules.limits[category]);
+        const plan = MidnightRules.investigation(type, roomIndex, game.actions,
+          (category, method) => used[`${category}-${method}`]);
+        if (!plan) return 'Diese Ermittlung ist nicht verfügbar.';
+        const { clock, neighbor, category, method, cost, limit } = plan;
+        const eligible = neighbor ? [next] : game.order.filter(id => id !== uid);
+        const owners = eligible.map(id => ({ id, hand: hand(room, id).hand }));
+        const picks = MidnightRules.investigate(owners, category, limit, rules.shuffle);
         const found = picks.map(pick => pick.card);
         if (clock && !found.length) return 'Keine Uhrzeit gefunden.';
-        player.used = { ...used, [key]: true };
+        player.used = { ...used, [`${category}-${method}`]: true };
         game.actions -= cost;
         delete player.evidence;
         if (clock) {
           player.challenge = found;
+          player.challengeUntil = (rules.now?.() ?? Date.now()) + MidnightRules.clockDisplayTime;
         } else {
           found.forEach(card => see(player, card));
-          player.evidence = { type: 'found', cards: found, sources: picks.map(pick => game.order.indexOf(pick.owner)) };
+          player.evidence = { type: 'found', cards: found, sources: picks.map(pick => game.order.indexOf(pick.owner.id)) };
         }
         addLog(clock ? 'Uhren beobachtet' : neighbor ? 'Nachbarn befragt' : rules.actions[category]);
         break;
       }
       case 'clockAnswer': {
-        if (!player.challenge || !Number.isInteger(value) || value < 0 || value > 4) return 'Keine gültige Uhrzeit.';
+        if (!player.challenge || !MidnightRules.isIndex(value)) return 'Keine gültige Uhrzeit.';
+        if (player.challengeUntil > (rules.now?.() ?? Date.now())) return 'Warte, bis die Uhrzeiten ausgeblendet sind.';
         const found = cards(player.challenge).filter(card => card[1] === value);
         found.forEach(card => see(player, card));
         player.evidence = { type: 'clock', cards: found };
         delete player.challenge;
+        delete player.challengeUntil;
         break;
       }
       case 'trade': {
-        if (game.actions < 2 || !Number.isInteger(value) || !player.hand[value]) return 'Dieser Tausch ist nicht möglich.';
+        if (game.actions < 2) return 'Dieser Tausch ist nicht möglich.';
         const other = hand(room, next);
-        const received = rules.shuffle([...other.hand])[0];
-        const index = other.hand.findIndex(card => same(card, received));
-        other.hand[index] = player.hand[value];
-        player.hand[value] = received;
-        see(other, other.hand[index]);
+        const exchange = MidnightRules.exchange(player, other, value, rules.shuffle);
+        if (!exchange) return 'Dieser Tausch ist nicht möglich.';
+        const { offered, received } = exchange;
+        see(other, offered);
         see(player, received);
         player.evidence = { type: 'trade', cards: [received] };
         game.actions -= 2;
@@ -123,13 +116,8 @@ const MidnightOnline = (() => {
       case 'end':
         delete player.used;
         delete player.evidence;
-        if (++game.turn === game.order.length) {
-          game.turn = 0;
-          if (game.round === 6) game.phase = 'guess';
-          else game.round++;
-        }
+        Object.assign(game, MidnightRules.advance(game.round, game.turn, game.order.length));
         game.active = game.order[game.turn];
-        game.actions = rules.budget(game.round);
         break;
       default:
         return 'Unbekannte Aktion.';

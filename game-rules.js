@@ -1,0 +1,60 @@
+/* Rules shared by the local game and the Firebase host's request reducer. */
+const MidnightRules = (() => {
+  const costs = [1, 2, 1, 2, 2];
+  const limits = [1, 2, 1, 2, 2];
+  const clockRoom = 4;
+  const clockDisplayTime = 3500;
+  const budget = round => [4, 5, 4, 5, 4, 4][round - 1] ?? 4;
+  const isIndex = (value, length = 5) => Number.isInteger(value) && value >= 0 && value < length;
+  const nextSeat = (turn, count) => (turn + 1) % count;
+
+  function deal(categories, count, shuffle) {
+    const solution = categories.map(category => shuffle(category.map((_, option) => option))[0]);
+    const deck = [];
+    categories.forEach((category, type) => category.forEach((_, option) => {
+      deck.push([type, option, 0]);
+      if (solution[type] !== option) deck.push([type, option, 1]);
+    }));
+    const hands = Array.from({ length: count }, () => []);
+    shuffle(deck).forEach((card, index) => hands[index % count].push(card));
+    return { solution, hands };
+  }
+
+  function investigation(type, room, available, used) {
+    if (!isIndex(room) || !['investigate', 'neighbor', 'clock'].includes(type)) return null;
+    const neighbor = type === 'neighbor';
+    const clock = type === 'clock' || (room === clockRoom && !neighbor);
+    const category = clock ? clockRoom : room;
+    const method = neighbor ? 1 : 0;
+    const cost = neighbor ? 1 : costs[category];
+    return available >= cost && !used(category, method)
+      ? { category, method, cost, clock, neighbor, limit: clock ? 3 : neighbor ? 1 : limits[category] }
+      : null;
+  }
+
+  function investigate(others, category, limit, shuffle) {
+    const pool = others.flatMap(owner => owner.hand.filter(card => card[0] === category).map(card => ({ card, owner })));
+    return shuffle(pool).slice(0, limit);
+  }
+
+  function exchange(player, other, index, shuffle) {
+    if (!isIndex(index, player.hand.length) || !other.hand.length) return null;
+    const incoming = shuffle(other.hand.map((_, slot) => slot))[0];
+    const offered = player.hand[index];
+    const received = other.hand[incoming];
+    player.hand[index] = received;
+    other.hand[incoming] = offered;
+    return { offered, received };
+  }
+
+  function advance(round, turn, count) {
+    const next = nextSeat(turn, count);
+    if (next === 0 && round === 6) return { phase: 'guess', turn: 0, round, actions: 0 };
+    const nextRound = next === 0 ? round + 1 : round;
+    return { phase: 'play', turn: next, round: nextRound, actions: budget(nextRound) };
+  }
+
+  const score = (guess, solution) => solution.reduce((points, value, index) =>
+    points + Number(guess?.[index] === value), 0);
+  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, exchange, advance, score };
+})();
