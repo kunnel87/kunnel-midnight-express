@@ -1,6 +1,7 @@
 /* The local referee deals and samples cards. The computer planner gets a detached view. */
 const MidnightSolo = (() => {
   function remember(player, round, cards) {
+    MidnightNotebookModel.record(player, round, cards);
     player.journal ??= {};
     const entries = player.journal[round] ??= [];
     for (const card of cards) {

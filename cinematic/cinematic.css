@@ -11,9 +11,6 @@ body:not(.cinematic-ready) .cinematic-stage { display: none; }
 .cinematic-ready .train-motion { display: none !important; }
 .cinematic-board-top { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .cinematic-board-top strong { margin-right: auto; }
-.cinematic-book { padding: 8px; background: linear-gradient(104deg,#473228 0 7px,#e6ce9a 8px,#c6a878); color: #33291e; border-radius: 4px 11px 11px 4px; border: 2px solid #805333; }
-.cinematic-book h3 { color: #3a2819; font-family: cursive; }
-.cinematic-book button { font-family: Georgia, serif; }
 .cinematic-card { position: relative; }
 .cinematic-card-open { position: absolute; inset: 0; margin: 0; background: transparent; box-shadow: none; padding: 0; }
 @media (max-height: 480px) {
@@ -155,3 +152,6 @@ body:not(.cinematic-ready) .cinematic-stage { display: none; }
   .immersive-location-controls:has(button) { justify-self: end; max-width: 100%; }
   .immersive-location-controls:not([hidden]) + .immersive-portraits { display: none; }
 }
+/* Private pages remain accessible while the public AI replay is running. */
+.is-presenting .immersive-tabs:has([data-panel="1"]) { display: flex; }
+.is-presenting .immersive-tabs :is([data-panel="0"], [data-panel="3"]) { display: none; }

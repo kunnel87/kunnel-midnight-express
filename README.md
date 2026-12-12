@@ -1,6 +1,8 @@
 # kunnel-midnight-express
  Kunnel Midnight Express – Detective Mystery Game
 
+Version v2.4 überarbeitet das [private Ermittlungsbuch](NOTEBOOK.md).
+
 Version v2.3 ergänzt [lokale KI-Ermittler und Solo-Reiseereignisse](AI-UPDATE.md).
 
 Der [Regelvergleich für v2.2.1](RULEBOOK.md) dokumentiert den Spielstand,

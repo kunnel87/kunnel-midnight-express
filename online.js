@@ -376,9 +376,9 @@ class OnlineView {
     } else if (phase === 'play' && this.player) {
       heading = 'Online-Ermittlungen';
       const journal = `<h3>Reisetagebuch</h3><div id="online-log">${MidnightOnline.cards(game.log).map(line => `<p>${line}</p>`).join('')}</div>`;
-      const content = [this.playMarkup(enabled), this.notesPanel(), this.handPanel(), journal];
+      const content = this.panel === 3 ? journal : this.playMarkup(enabled);
       body = `<p class="turn-line">Etappe ${game.round}/6 · ${stops[game.round - 1]} · ${nameOf(game.turn)} ist am Zug
-        · ${game.actions}/${roundBudget(game.round)} Zeit</p>${content[this.panel]}`;
+        · ${game.actions}/${roundBudget(game.round)} Zeit</p>${content}`;
       configure = () => this.bindPlay();
     } else if (phase === 'guess') {
       heading = 'Anklage';
@@ -388,9 +388,7 @@ class OnlineView {
           `<option value="${index}" ${this.guessDraft?.[i] === String(index) ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`).join('');
         body += `<button id="online-accuse" ${enabled ? '' : 'disabled'}>Anklage abgeben</button>`;
       }
-      if (this.player && this.panel) body = this.panel === 1 ? this.notesPanel() : this.handPanel();
       configure = () => {
-        if (this.player) this.bindPrivate();
         if (!this.canAct() || this.panel) return;
         const selects = cats.map((_, i) => document.getElementById(`online-guess-${i}`));
         selects.forEach(select => { select.onchange = () => { this.guessDraft = selects.map(input => input.value); }; });
@@ -420,6 +418,10 @@ class OnlineView {
       `<button class="secondary" aria-pressed="${this.panel === index}">${label}</button>`).join('');
     Array.from(nav.children).forEach((button, index) => {
       button.onclick = () => {
+        if (index === 1 || index === 2) {
+          MidnightNotebook.open(index === 2 ? 'hand' : 'notes');
+          return;
+        }
         this.panel = index;
         this.render();
         nav.children[index].focus();
@@ -465,54 +467,8 @@ class OnlineView {
     return `${name(card)} (${card[2] ? 'B' : 'A'})`;
   }
 
-  cardMarkup(card) {
-    const prefix = { 0: 'portrait', 1: 'weapon', 3: 'room' }[card[0]];
-    const visual = prefix ? `<img src="${prefix}${card[1]}.jpg" alt="">` : `<span class="symbol" aria-hidden="true">${symbols[card[0]][card[1]]}</span>`;
-    return `<div class="clue">${visual}<small>${cats[card[0]]}</small>${this.cardText(card)}</div>`;
-  }
-
-  notesMarkup() {
-    const seen = MidnightOnline.cards(this.player.seen);
-    const notes = this.readNotes();
-    return cats.map((category, c) => `<h3>${category}</h3><div class="note">${vals[c].map((label, i) => {
-      const count = seen.filter(card => card[0] === c && card[1] === i).length;
-      const key = `${c}-${i}`;
-      const mark = notes[key] || 0;
-      const style = mark === 2 ? 'cross' : count === 2 ? 'two' : count === 1 ? 'one' : 'secondary';
-      return `<button class="${style}" data-online-note="${key}">${label} · ${count}/2${mark === 1 ? ' ?' : mark === 2 ? ' ×' : ''}</button>`;
-    }).join('')}</div>`).join('');
-  }
-
   get notesKey() {
     return `midnight-notes-v13-${this.code}-${this.uid}`;
-  }
-
-  readNotes() {
-    try {
-      return JSON.parse(localStorage.getItem(this.notesKey)) || {};
-    } catch {
-      return {};
-    }
-  }
-
-  handPanel() {
-    return `<h3>Eigene Karten</h3><div id="online-hand" class="grid">${this.player.hand.map(card => this.cardMarkup(card)).join('')}</div>`;
-  }
-
-  notesPanel() {
-    return `<h3>Privates Ermittlungsnotizbuch</h3><div id="online-notes">${this.notesMarkup()}</div>`;
-  }
-
-  bindPrivate() {
-    A.querySelectorAll('[data-online-note]').forEach(button => {
-      button.onclick = () => {
-        const notes = this.readNotes();
-        const key = button.dataset.onlineNote;
-        notes[key] = ((notes[key] || 0) + 1) % 3;
-        localStorage.setItem(this.notesKey, JSON.stringify(notes));
-        this.render();
-      };
-    });
   }
 
   bindPlay() {
@@ -527,7 +483,6 @@ class OnlineView {
       tradeCard.onchange = () => { this.tradeDraft = tradeCard.value; };
       this.bind('online-trade', () => this.send('trade', Number(tradeCard.value)));
     }
-    this.bindPrivate();
   }
 
   async leaveLobby() {

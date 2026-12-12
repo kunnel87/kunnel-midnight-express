@@ -2,12 +2,12 @@
 (() => {
   const pages = new Map();
 
-  function paginate(key, container, groups, position = 'after') {
+  function paginate(key, container, groups) {
     if (groups.length < 2) return;
     const controls = document.createElement('div');
     controls.className = 'page-controls';
     controls.innerHTML = '<button class="secondary" type="button" aria-label="Zurück">‹</button><span aria-live="polite"></span><button class="secondary" type="button" aria-label="Weiter">›</button>';
-    container.insertAdjacentElement(position === 'after' ? 'afterend' : 'beforebegin', controls);
+    container.insertAdjacentElement('afterend', controls);
     const [previous, label, next] = controls.children;
     let page = Math.min(pages.get(key) || 0, groups.length - 1);
     function draw() {
@@ -88,23 +88,12 @@
   }
 
   function enhance() {
-    const compact = window.matchMedia('(max-width: 600px), (max-height: 480px)').matches;
     A.querySelectorAll('.scene').forEach(scene => {
       if (scene.querySelector('.train-model')) return;
       arrangeBoard(scene);
       scene.insertAdjacentHTML('beforeend', train);
     });
-    const grid = A.querySelector('.grid:has(.clue)');
     const offline = !A.querySelector('.online-panel');
-    if (grid && !grid.nextElementSibling?.matches('.page-controls')) {
-      paginate(offline ? 'hand' : 'online-hand', grid, chunks([...grid.children], window.innerHeight < 480 ? 3 : window.innerHeight < 620 ? 2 : compact ? 4 : 6));
-    }
-    const notebook = A.querySelector('#online-notes') || A.querySelector('.note')?.parentElement;
-    if (notebook && !notebook.nextElementSibling?.matches('.page-controls') && !notebook.querySelector('.page-controls')) {
-      const pairs = [...notebook.querySelectorAll(':scope > .note')].map(note => [note.previousElementSibling, note]);
-      const anchor = pairs[0]?.[0];
-      if (anchor) paginate(offline ? 'notes' : 'online-notes', anchor, pairs, 'before');
-    }
     const log = A.querySelector('#log, #online-log');
     if (log && !log.nextElementSibling?.matches('.page-controls')) {
       paginate(offline ? 'log' : 'online-log', log, chunks([...log.children], 5));

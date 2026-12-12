@@ -68,7 +68,7 @@ export class TrainAudio {
     if (!this.enabled || document.hidden) return;
     const presets = {
       rail: [105, .11, .38], door: [320, .47, .55], step: [145, .14, .44],
-      paper: [1600, .17, .24], card: [2600, .23, .28], steam: [780, .82, .17]
+      paper: [1600, .17, .24], write: [2200, .095, .10], card: [2600, .23, .28], steam: [780, .82, .17]
     };
     const [frequency, duration, volume] = presets[name];
     const start = this.context.currentTime;

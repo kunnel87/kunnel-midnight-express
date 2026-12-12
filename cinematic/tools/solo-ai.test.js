@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const sources = await Promise.all(['game-rules.js', 'computer-player.js', 'solo-engine.js'].map(file =>
+const sources = await Promise.all(['game-rules.js', 'notebook-model.js', 'computer-player.js', 'solo-engine.js'].map(file =>
   readFile(new URL('../../' + file, import.meta.url), 'utf8')));
 const { rules, computer, solo } = vm.runInNewContext(sources.join('\n') +
   '\n({rules: MidnightRules, computer: MidnightComputer, solo: MidnightSolo})');
