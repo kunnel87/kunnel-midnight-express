@@ -191,6 +191,8 @@ function terrain(scene) {
 
 export class TrainWorld {
   constructor(canvas, { onRoom, onCharacter, onQuality, onObject }) {
+    // A slow frame should advance the cinematic to real elapsed time.
+    gsap.ticker.lagSmoothing(0);
     this.canvas = canvas;
     this.onRoom = onRoom;
     this.onCharacter = onCharacter;
