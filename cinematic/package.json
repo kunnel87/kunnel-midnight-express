@@ -1,0 +1,17 @@
+{
+  "name": "midnight-express-cinematic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "models": "node tools/models.js",
+    "test": "node --test tools/*.test.js",
+    "build": "node tools/build.js"
+  },
+  "dependencies": {
+    "gsap": "3.13.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

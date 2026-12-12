@@ -1,0 +1,104 @@
+.cinematic-stage { position: absolute; inset: 0; overflow: hidden; background: #101b2c; }
+.cinematic-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+body:not(.cinematic-ready) .cinematic-stage { display: none; }
+.cinematic-ready main > header { min-height: clamp(110px, 22dvh, 185px); background: #101b2c; }
+.cinematic-ready main > header .cinematic-stage { z-index: 0; }
+.cinematic-ready main > header:has(.cinematic-stage)::after {
+  content: ''; pointer-events: none; position: absolute; inset: 0;
+  background: linear-gradient(90deg, #080f19da, transparent 70%);
+}
+.cinematic-ready main > header > :is(h1, small, div) { z-index: 2; pointer-events: none; }
+.cinematic-ready .train-motion { display: none !important; }
+.cinematic-ready .scene:has(.cinematic-stage) { background: #101b2c; }
+.cinematic-ready .scene > .cinematic-stage { z-index: -1; }
+.cinematic-ready main > header:not(:has(.cinematic-stage)),
+.cinematic-ready main:has(#nav:not([hidden])) > header { min-height: 56px; }
+.cinematic-ready main:has(#nav:not([hidden])) > header:has(.cinematic-stage) { min-height: 74px; }
+.cinematic-open { min-height: 36px; margin: 0; }
+.board-switch:has(+ .cinematic-open) { display: inline-flex; }
+.cinematic-board-dialog {
+  width: min(1050px, 96vw); max-width: 96vw; height: min(760px, 93dvh);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px;
+}
+.cinematic-board-dialog:not([open]) { display: none; }
+.cinematic-board-top, .cinematic-rooms { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cinematic-board-top strong { margin-right: auto; }
+.cinematic-board-view { position: relative; min-height: 0; border: 1px solid #977144; border-radius: 8px; overflow: hidden; }
+.cinematic-rooms button { flex: 1; margin: 0; min-width: 90px; }
+.cinematic-rooms button[aria-pressed="true"], .cinematic-rooms button[data-available="true"]:focus-visible { background: #d7b77e; color: #141916; }
+.cinematic-book { padding: 8px; background: linear-gradient(104deg,#473228 0 7px,#e6ce9a 8px,#c6a878); color: #33291e; border-radius: 4px 11px 11px 4px; border: 2px solid #805333; }
+.cinematic-book h3 { color: #3a2819; font-family: cursive; }
+.cinematic-book button { font-family: Georgia, serif; }
+.cinematic-card { position: relative; }
+.cinematic-card-open { position: absolute; inset: 0; margin: 0; background: transparent; box-shadow: none; padding: 0; }
+@media (max-height: 480px) {
+  .cinematic-ready main > header { min-height: 70px; }
+  .cinematic-ready main:has(#nav:not([hidden])) > header:has(.cinematic-stage) { min-height: 50px; }
+}
+.cinematic-inspector {
+  display: grid; width: min(580px, 94vw); max-width: 94vw; height: min(580px, 90dvh);
+  grid-template-rows: auto minmax(0,1fr) auto; gap: 7px; padding: 8px;
+}
+.cinematic-inspector:not([open]) { display: none; }
+.inspection-stage { border: 1px solid #9a764b; border-radius: 8px; overflow: hidden; min-height: 0; }
+.inspection-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.cinematic-inspector p:empty { display: none; }
+.cinematic-card { animation: cinematic-deal .38s cubic-bezier(.15,.55,.31,1) both; }
+.cinematic-card:nth-child(even) { animation-delay: .07s; }
+@keyframes cinematic-deal {
+  from { transform: perspective(600px) translate(16px, -12px) rotateY(-38deg); opacity: .20; }
+  to { transform: perspective(600px) translate(0, 0) rotateY(0); opacity: 1; }
+}
+.cinematic-ready .evidence-inspect { margin: 0 0 0 5px; min-height: 32px; }
+.cinematic-ready .board-switch:has(+ .cinematic-open) { margin-right: 4px; }
+.cinematic-ready .cinematic-rooms button[data-available="true"] { border: 1px solid #bc955e; }
+.cinematic-ready .roomactions button:not(:disabled) { box-shadow: inset 0 0 0 1px #fff3ae90, 0 2px 0 #090e0d; }
+@media (max-width: 600px) {
+  .cinematic-ready main > header { min-height: clamp(88px, 15dvh, 123px); }
+  .cinematic-ready .cinematic-open { min-height: 34px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .cinematic-ready .board-switch:has(+ .cinematic-open) { position: static; }
+  .cinematic-ready [data-board="actions"] .board-locations { max-width: none; }
+  .cinematic-ready .cinematic-open { float: right; }
+}
+@media (min-width: 720px) and (min-height: 650px) {
+  .cinematic-ready main:has(.start-panel) > header {
+    min-height: min(32dvh, 300px);
+    padding-left: 25px;
+  }
+  .cinematic-ready #app:has(.start-panel) .start-panel {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
+  }
+  .cinematic-ready .start-panel > :is(h2, .caseintro, p) { grid-column: 1 / -1; margin: 0; }
+  .cinematic-ready .start-panel > label { display: grid; gap: 3px; margin: 0; }
+  .cinematic-ready .start-panel > button:not(.story-button) { margin: 2px 0; }
+}
+.cinematic-board-controls { display: grid; gap: 5px; }
+.cinematic-actions { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; }
+.cinematic-actions:empty { display: none; }
+.cinematic-actions button { min-height: 36px; margin: 0; padding: 4px 8px; font-size: .86em; }
+@media (max-width: 500px) {
+  .cinematic-rooms button { min-width: 70px; padding: 5px; font-size: .84em; }
+}
+.walk-controls { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.walk-controls[hidden] { display: none; }
+.walk-status, .walk-help {
+  position: absolute; padding: 5px 8px; border: 1px solid #796644;
+  border-radius: 6px; background: #101814e8; color: #ffe2ad; font-size: .82rem;
+}
+.walk-status { left: 9px; top: 9px; }
+.walk-help { right: 9px; bottom: 9px; }
+.walk-stick {
+  display: none; pointer-events: auto; touch-action: none; position: absolute; bottom: 15px; left: 15px;
+  width: 76px; height: 76px; border: 2px solid #d5b171ae; border-radius: 50%;
+  background: #121b17ab; align-items: center; justify-content: center;
+}
+.walk-stick span { display: block; width: 31px; height: 31px; border: 1px solid #f1d59d; border-radius: 50%; background: #bf985ed9; }
+.walk-stick[aria-disabled="true"] { opacity: .46; }
+.cinematic-board-dialog[data-walking] .cinematic-rooms { display: none; }
+.cinematic-board-dialog[data-walking] .cinematic-board-view canvas { cursor: grab; }
+@media (pointer: coarse) {
+  .walk-stick { display: flex; }
+  .walk-help { display: none; }
+}

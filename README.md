@@ -46,3 +46,9 @@ Die Zugansicht kombiniert die vorhandenen Waggonbilder mit einem räumlichen
 CSS-Zugmodell. Über **Aktionen** und **Abteile & Profile** wechselst du innerhalb
 der Ermittlungen. **Notizen**, **Karten** und **Tagebuch** sind eigene Ansichten.
 Längere Kartenlisten, Notizen und die Fallauflösung haben Seitentasten.
+
+## Cinematic 3D Edition
+
+[Bedienung, Build und offene 3D-Assets](cinematic/README.md).
+
+[Immersive-Prototyp: Speisewagen, Steuerung und Firebase-Figurenwahl](cinematic/IMMERSIVE.md).

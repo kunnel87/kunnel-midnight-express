@@ -181,6 +181,16 @@ class OnlineView {
       this.render();
     };
     this.watch(ref.child('public'), setGame);
+    this.avatar = null;
+    const avatar = ref.child('avatars').child(this.uid);
+    const avatarChanged = snapshot => {
+      this.avatar = snapshot.val();
+      this.render();
+    };
+    avatar.on('value', avatarChanged, () => {
+      // Existing production rooms remain playable before the optional rule is published.
+    });
+    this.listeners.push(() => avatar.off('value', avatarChanged));
     this.watch(ref.child('seats'), snapshot => {
       this.seats = snapshot.val() || {};
       this.render();
@@ -241,6 +251,19 @@ class OnlineView {
       this.processing = false;
     }
     if (this.hostHasRequests && this.game?.phase !== 'lobby') this.processRequests();
+  }
+
+  async chooseAvatar(value) {
+    this.savingAvatar = true;
+    try {
+      await this.ref.child('avatars').child(this.uid).set(value === '' ? null : Number(value));
+      this.banner = '';
+    } catch {
+      this.banner = 'Figur konnte nicht gespeichert werden. Die Partie kann mit Standardfiguren starten.';
+    } finally {
+      this.savingAvatar = false;
+      this.render();
+    }
   }
 
   async start() {
@@ -324,10 +347,15 @@ class OnlineView {
 
     if (phase === 'lobby') {
       body = `<p>${seatCount} von 5 Plätzen belegt</p>
-        ${this.isHost ? `<button id="online-start" ${seatCount < 2 || !this.connected ? 'disabled' : ''}>Partie starten</button>` : '<p>Der Gastgeber startet die Partie.</p>'}
+        <label>Ermittlerfigur <select id="online-avatar" ${!this.connected || this.savingAvatar ? 'disabled' : ''}>
+          <option value="">Automatisch zuweisen</option>
+          ${vals[0].map((name, id) => `<option value="${id}" ${this.avatar === id ? 'selected' : ''}>${name}</option>`).join('')}
+        </select></label>
+        ${this.isHost ? `<button id="online-start" ${seatCount < 2 || !this.connected || this.savingAvatar ? 'disabled' : ''}>Partie starten</button>` : '<p>Der Gastgeber startet die Partie.</p>'}
         <button class="secondary" id="online-leave">Platz freigeben</button>`;
       configure = () => {
         if (this.isHost) this.bind('online-start', () => this.start());
+        document.getElementById('online-avatar').onchange = event => this.chooseAvatar(event.target.value);
         this.bind('online-leave', () => this.leaveLobby());
       };
     } else if (phase === 'play' && this.player) {
@@ -493,7 +521,10 @@ class OnlineView {
         if (!result.committed) throw Error('Die Partie wurde bereits gestartet.');
       } else {
         const slot = Object.keys(this.seats).find(key => this.seats[key] === this.uid);
-        if (slot) await this.ref.child('seats').child(slot).remove();
+        if (slot) {
+          await this.ref.child('avatars').child(this.uid).remove().catch(() => {});
+          await this.ref.child('seats').child(slot).remove();
+        }
       }
       localStorage.removeItem(onlineSessionKey);
       this.close();
