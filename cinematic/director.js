@@ -1,9 +1,8 @@
 import * as T from 'three';
 import gsap from 'gsap';
 import { wagonCenter } from './dining-layout.js';
+import { aisle, idleX, exitThreshold, arrivalPath } from './wagon-path.js';
 const floor = .78;
-const aisle = .045;
-const exitThreshold = 4.35;
 const walkingSpeed = 1.35;
 const jointNames = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'head'];
 const jointPrefixes = ['arm-left', 'arm-right', 'leg-left', 'leg-right', 'head'];
@@ -60,7 +59,7 @@ export class TrainDirector {
 
   placePlayer(room) {
     if (!this.player) return;
-    const x = wagonCenter(room) + .35;
+    const x = wagonCenter(room) + idleX;
     this.player.model.visible = true;
     this.player.model.position.set(x, floor, aisle);
     this.player.model.rotation.y = Math.PI / 2;
@@ -69,7 +68,7 @@ export class TrainDirector {
   }
 
   move(avatar, from, to) {
-    this.skip();
+    if (this.busy || from === to) return;
     this.showPlayer(avatar, from);
     const actor = this.player;
     if (!actor || this.world.reduced.matches) {
@@ -79,11 +78,12 @@ export class TrainDirector {
     }
 
     const center = wagonCenter(from);
-    const start = center + .35;
+    const start = center + idleX;
     const direction = Math.sign(wagonCenter(to) - center);
     const exit = center + direction * exitThreshold;
     const distance = Math.abs(exit - start);
     const stride = { distance: 0 };
+    const arrival = arrivalPath(to, direction);
     this.begin('Waggonwechsel', to, () => {
       this.blackout.style.opacity = '0';
       this.resetRig(actor);
@@ -109,7 +109,7 @@ export class TrainDirector {
       .addPause('>', () => {
         this.blackout.style.opacity = '1';
         this.resetRig(actor);
-        this.placePlayer(to);
+        this.positionArrival(actor, arrival[0], direction * Math.PI / 2, 0);
         this.world.setMode(false, to, true, true);
         this.world.camera.lookAt(this.world.controls.target);
         setTimeout(() => {
@@ -117,6 +117,55 @@ export class TrainDirector {
         }, 120);
       })
       .to(this.blackout, { opacity: 0, duration: .32, ease: 'power1.inOut' });
+    this.animateArrival(timeline, actor, arrival);
+  }
+
+  positionArrival(actor, point, heading, step) {
+    actor.model.position.set(point.x, floor + Math.abs(step) * .023, point.z);
+    actor.model.rotation.y = heading;
+    this.marker.position.set(point.x, .875, point.z);
+    this.rotation(actor, 'leftLeg', step * .34);
+    this.rotation(actor, 'rightLeg', -step * .34);
+    this.rotation(actor, 'leftArm', -step * .21);
+    this.rotation(actor, 'rightArm', step * .21);
+  }
+
+  animateArrival(timeline, actor, points) {
+    const segments = points.slice(1).map((end, index) => {
+      const start = points[index];
+      const dx = end.x - start.x;
+      const dz = end.z - start.z;
+      return { start, dx, dz, length: Math.hypot(dx, dz), heading: Math.atan2(dx, dz) };
+    });
+    let walked = 0;
+    let heading = Math.sign(segments[0].dx) * Math.PI / 2;
+    for (const [index, segment] of segments.entries()) {
+      const { start, dx, dz, length } = segment;
+      const last = index === segments.length - 1;
+      const progress = { value: 0 };
+      const offset = walked;
+      const turn = Math.atan2(Math.sin(segment.heading - heading), Math.cos(segment.heading - heading));
+      const initialHeading = heading;
+      timeline.to(progress, {
+        value: 1,
+        duration: length / (walkingSpeed * (last ? .9 : 1)),
+        ease: last ? fraction => (fraction - 2.5 * Math.max(0, fraction - .8) ** 2) / .9 : 'none',
+        onUpdate: () => {
+          const covered = length * progress.value;
+          const weight = Math.min(1, (offset + covered) * 5, last ? (length - covered) * 5 : 1);
+          const step = Math.sin((offset + covered) * 7) * weight;
+          const facing = initialHeading + turn * Math.min(1, covered * 7);
+          this.positionArrival(actor, { x: start.x + dx * progress.value, z: start.z + dz * progress.value }, facing, step);
+        }
+      });
+      walked += length;
+      heading += turn;
+    }
+    const turn = Math.atan2(Math.sin(Math.PI / 2 - heading), Math.cos(Math.PI / 2 - heading));
+    if (Math.abs(turn) > .001) {
+      timeline.to(actor.model.rotation, { y: heading + turn, duration: .24, ease: 'power1.inOut' });
+    }
+
   }
 
   action({ type, avatar, partner, room, returnRoom }, after) {
