@@ -27,6 +27,22 @@
       items.slice(i * size, (i + 1) * size));
   }
 
+  const train = `<span class="train-motion" aria-hidden="true">
+    <span class="train-model">
+      <span class="train-roof"></span>
+      <span class="train-side"><i></i><i></i><i></i><i></i></span>
+      <span class="train-end"></span>
+      <span class="train-wheels"><i></i><i></i></span>
+      <span class="engine">
+        <span class="engine-roof"></span><span class="engine-boiler"></span>
+        <span class="engine-front"></span><span class="engine-stack"></span>
+        <span class="engine-smoke"><i></i><i></i><i></i></span>
+        <span class="train-wheels"><i></i><i></i></span>
+      </span>
+    </span>
+  </span>`;
+  document.querySelector('main > header').insertAdjacentHTML('beforeend', train);
+
   let boardPage = 'actions';
 
   function arrangeBoard(scene) {
@@ -36,6 +52,8 @@
     const actions = section.querySelector('.roomactions');
     const evidence = section.querySelector('.evidence');
     if (!gallery || !portraits || !actions || !evidence) return;
+    const budget = portraits.nextElementSibling;
+    if (budget?.matches('p')) scene.before(budget);
     const switcher = document.createElement('div');
     switcher.className = 'board-switch';
     switcher.innerHTML = '<button type="button" class="secondary">Aktionen</button><button type="button" class="secondary">Abteile &amp; Profile</button>';
@@ -59,7 +77,6 @@
     const update = () => {
       const showActions = boardPage === 'actions';
       section.dataset.board = boardPage;
-      locations.hidden = showActions;
       moves.hidden = !showActions;
       [...switcher.children].forEach((button, index) =>
         button.setAttribute('aria-pressed', String(showActions === (index === 0))));
@@ -75,10 +92,7 @@
     A.querySelectorAll('.scene').forEach(scene => {
       if (scene.querySelector('.train-model')) return;
       arrangeBoard(scene);
-      scene.insertAdjacentHTML('beforeend', `<span class="train-model" aria-hidden="true">
-        <span class="train-roof"></span><span class="train-side"><i></i><i></i><i></i><i></i></span>
-        <span class="train-end"></span><span class="train-wheels"><i></i><i></i></span>
-        </span>`);
+      scene.insertAdjacentHTML('beforeend', train);
     });
     const grid = A.querySelector('.grid:has(.clue)');
     const offline = !A.querySelector('.online-panel');

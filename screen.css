@@ -211,3 +211,144 @@ main > details label { margin: 5px 0; }
   .online-panel .turn-line { margin: 0 0 2px; }
   #app .online-panel #online-menu { margin: 1px 0 0; min-height: 36px; }
 }
+
+/* A moving miniature train stays visible in the masthead as well as the room view. */
+main > header { position: relative; overflow: hidden; isolation: isolate; perspective: 540px; }
+main > header > :is(h1, small, div) { position: relative; z-index: 1; }
+.train-motion {
+  position: absolute;
+  right: 12%;
+  bottom: 13px;
+  width: 224px;
+  height: 45px;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  animation: train-travel 6s ease-in-out infinite alternate;
+}
+.train-motion .train-model {
+  right: 72px;
+  bottom: 6px;
+  transform: rotateX(-16deg) rotateY(-27deg) rotateZ(-3deg);
+}
+.train-motion .train-wheels {
+  transform: translateZ(17px);
+  bottom: -8px;
+  z-index: auto;
+}
+.train-motion .train-wheels i {
+  background: radial-gradient(circle, #c0a570 0 12%, transparent 13%),
+    repeating-conic-gradient(from 6deg, #92704e 0deg 12deg, #302820 13deg 60deg);
+  border: 2px solid #131c19;
+  animation: wheel-turn .85s linear infinite;
+}
+.engine {
+  position: absolute;
+  left: 147px;
+  top: 0;
+  width: 68px;
+  height: 35px;
+  transform-style: preserve-3d;
+}
+.engine-roof, .engine-boiler, .engine-front, .engine-stack, .engine-smoke { position: absolute; display: block; }
+.engine-roof {
+  width: 24px; height: 27px; top: -3px;
+  background: linear-gradient(120deg, #648679, #152320 80%);
+  border: 1px solid #ae8751; border-radius: 4px 4px 0 0;
+  transform: translateZ(13px);
+}
+.engine-boiler {
+  left: 20px; top: 8px; width: 46px; height: 23px;
+  background: linear-gradient(#52695e, #293e37 32%, #172321 82%, #9a5d37 84%);
+  border: 1px solid #89754e; border-radius: 3px 6px 6px 3px;
+  transform: translateZ(12px);
+}
+.engine-front {
+  top: 8px; left: 64px; width: 23px; height: 23px; border-radius: 50%;
+  border: 2px solid #8b764d;
+  background: radial-gradient(circle at 50% 33%, #fff4bc 0 17%, #b68239 19% 23%, #172722 27% 64%, #293b34);
+  transform: translateX(-11px) rotateY(90deg);
+}
+.engine-stack {
+  left: 49px; top: -5px; width: 9px; height: 16px;
+  background: linear-gradient(90deg,#17211e,#76857a,#192523);
+  border-top: 3px solid #9a7951;
+}
+.engine .train-wheels { inset-inline: 5px 1px; }
+.engine .train-wheels i { width: 17px; }
+.engine-smoke { left: 49px; top: -9px; }
+.engine-smoke i {
+  position: absolute; display: block; width: 10px; height: 10px; border-radius: 50%;
+  background: #d3ddd6; filter: blur(2px); opacity: 0;
+  animation: steam-rise 2.4s linear infinite;
+}
+.engine-smoke i:nth-child(2) { animation-delay: .8s; }
+.engine-smoke i:nth-child(3) { animation-delay: 1.6s; }
+main > header .train-motion { right: 8%; scale: .8; transform-origin: bottom right; }
+body:has(.scene) main > header .train-motion { display: none; }
+body:has([data-board="actions"]) main > header .train-motion { display: block; }
+body:has([data-board="actions"]) .scene .train-motion { display: none; }
+@keyframes train-travel {
+  from { transform: translateX(-40px) rotateY(-9deg) translateZ(-18px); }
+  to { transform: translateX(32px) translateY(-2px) rotateY(10deg) translateZ(4px); }
+}
+@keyframes wheel-turn { to { rotate: 360deg; } }
+@keyframes steam-rise {
+  0% { opacity: 0; transform: translate(0, 0) scale(.5); }
+  21% { opacity: .7; }
+  100% { opacity: 0; transform: translate(-45px, -20px) scale(2.4); }
+}
+
+[data-board="actions"] .board-locations { display: flex; gap: 6px; margin-block: 4px; }
+[data-board="actions"] .board-locations > * { flex: 1; min-width: 0; margin: 0; }
+[data-board="actions"] .roomgallery img { height: clamp(22px, 5dvh, 39px); display: block; }
+[data-board="actions"] .suspects img { width: clamp(22px, 5dvh, 39px); }
+[data-board="actions"] .roomgallery button, [data-board="actions"] .suspects button { margin: 0; }
+@media (max-width: 600px), (max-height: 480px) {
+  main > header .train-motion { right: 3%; opacity: .75; scale: .57; }
+  body:has([data-board="actions"]) .scene { display: none; }
+  [data-board="actions"] .board-locations { gap: 3px; margin: 1px 0; }
+  [data-board="actions"] .board-locations > * { gap: 1px; }
+  [data-board="actions"] .roomgallery button, [data-board="actions"] .suspects button {
+    overflow: hidden; white-space: nowrap; padding: 2px !important; color: transparent;
+    display: block; height: 36px; min-height: 36px; font-size: 0 !important;
+  }
+  [data-board="actions"] .board-locations img { display: block; width: 100%; height: 29px; object-fit: cover; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  main > header .train-motion { scale: .44; bottom: 5px; }
+  [data-board="actions"] .board-locations { width: min(475px, 100%); }
+  [data-board="actions"] .board-locations img { height: 22px; }
+  [data-board="actions"] .board-locations button { min-height: 28px; height: 28px; }
+  [data-board="actions"] .board-switch { position: absolute; right: 9px; top: 3px; }
+  #app > section[data-board="actions"] { position: relative; }
+  [data-board="actions"] .board-locations { max-width: calc(100% - 207px); }
+}
+main > header { text-align: left; }
+main > header .train-motion { right: 7%; }
+main > header h1 { width: 65%; }
+.train-side { background: linear-gradient(#496d5c, #2d4d40 70%, #d2a864 71% 75%, #172821 76%); }
+@media (max-width: 600px) {
+  main > header h1 { font-size: clamp(16px, 4.7vw, 24px); }
+  main > header .train-motion { opacity: 1; bottom: 8px; }
+}
+@media (min-height: 640px) {
+  body:has([data-board="actions"]) .scene { display: flex; height: clamp(50px, 9.5dvh, 85px); }
+  body:has([data-board="actions"]) .scene .train-motion { display: block; }
+  body:has([data-board="actions"]) main > header .train-motion { display: none; }
+}
+@media (max-width: 350px) and (max-height: 639px) {
+  [data-board="actions"] .board-moves .roomactions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-board="actions"] .board-moves .roomactions button { padding: 3px 4px; }
+  [data-board="actions"] > h2 { margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .train-motion, .train-wheels i, .engine-smoke i { animation: none !important; }
+}
+@media (max-width: 600px) {
+  main > header h1 { letter-spacing: 1.4px; width: 72%; }
+  #app > section[data-board="actions"]:not(.online-panel) .roomactions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) and (max-height: 719px) {
+  body:has(.online-panel[data-board="actions"]) main > header .train-motion { display: block; }
+  .online-panel[data-board="actions"] .scene { display: none; }
+}
