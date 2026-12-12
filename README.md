@@ -74,3 +74,5 @@ Längere Kartenlisten, Notizen und die Fallauflösung haben Seitentasten.
 ## v2.2 Gameplay Update
 
 [Regelprüfung, Änderungen und Testergebnisse](GAMEPLAY.md).
+
+- [Cinematic Action Sequences v2.8](CINEMATICS-V28.md) – Medienbestand, Szenen und Testbericht.

@@ -3,6 +3,8 @@ import { Inspector } from './inspect.js';
 import { TrainAudio } from './sound.js';
 import { TrainDirector } from './director.js';
 import { diningRoom } from './dining-layout.js';
+import { SequencePlayer } from './sequence-player.js';
+import { resolveSequence } from './action-sequences.js';
 
 const app = document.getElementById('app');
 const header = document.querySelector('main > header');
@@ -20,6 +22,29 @@ stage.innerHTML = '<canvas aria-label="Interaktive Zugansicht"></canvas>';
 header.append(stage);
 
 const settings = document.querySelector('main > details');
+const cinematicSettings = document.createElement('div');
+cinematicSettings.innerHTML = `
+  <label>Cinematics <select id="action-cinematic-mode"><option value="full">Vollständig</option><option value="short">Verkürzt</option><option value="off">Deaktiviert</option></select></label>
+  <label>Videoqualität <select id="action-cinematic-quality"><option value="auto">Automatisch</option><option value="low">Niedrig</option><option value="high">Hoch</option></select></label>
+  <label>Lautstärke der Cinematic-Soundeffekte <input id="action-cinematic-volume" type="range" min="0" max="1" step=".1" value=".7"></label>`;
+settings.append(cinematicSettings);
+const [sequenceMode, videoQuality, sequenceVolume] = cinematicSettings.querySelectorAll('select, input');
+for (const input of [sequenceMode, videoQuality, sequenceVolume]) {
+  const saved = localStorage.getItem(input.id);
+  if (saved !== null && (input.type === 'range' || [...input.options].some(option => option.value === saved))) input.value = saved;
+  input.onchange = () => {
+    localStorage.setItem(input.id, input.value);
+    if (input === sequenceMode && input.value === 'off') {
+      if (replay) stopReplay();
+      else if (sequences.done) sequences.stop();
+      else if (!sequences.root.hidden && director?.busy) director.skip();
+    }
+  };
+}
+const sequences = new SequencePlayer({
+  mode: () => sequenceMode.value, quality: () => videoQuality.value,
+  volume: () => Number(sequenceVolume.value), audio: sound
+});
 const aiSpeedLabel = document.createElement('label');
 aiSpeedLabel.innerHTML = 'KI-Geschwindigkeit <select><option value="normal">Normal</option><option value="fast">Schnell</option><option value="instant">Sofort</option></select>';
 settings.append(aiSpeedLabel);
@@ -78,44 +103,54 @@ function stopReplay() {
   if (!replay) return;
   replay = null;
   app.inert = false;
+  sequences.stop();
   cockpit.querySelector('.immersive-route').style.visibility = '';
-  director.skip();
+  director?.skip();
   sequenceHUD.hidden = true;
   cockpit.classList.remove('is-presenting');
   // The actual human turn has already been saved independently of playback.
   const state = playerState();
-  if (state.playing) world.setMode(false, state.room, true, true);
+  if (state.playing) world?.setMode(false, state.room, true, true);
   reschedule();
 }
 
-async function playReplay(actions) {
-  if (!inCase || !director || world.reduced.matches || aiSpeed.value === 'instant') return;
+async function playReplay(actions, journey = false) {
+  if (!sequences.enabled) return;
+  if (!journey && aiSpeed.value === 'instant') actions = actions.filter(step => !step.bot);
+  if (!actions.length) return;
   if (replay) { replay.actions.push(...actions); return; }
+  if (sequences.done) sequences.stop();
   const session = { actions: [...actions] };
   replay = session;
   app.inert = true;
   cockpit.querySelector('.immersive-route').style.visibility = 'hidden';
   setPanel(null);
   cockpit.classList.add('is-presenting');
-  const rate = aiSpeed.value === 'fast' ? 3.5 : 1;
   const show = label => {
     sequenceHUD.hidden = false;
     sequenceHUD.querySelector('span').textContent = label;
   };
-  const animate = start => new Promise(resolve => {
+  const animate = (start, rate) => new Promise(resolve => {
     start(resolve);
     if (director.busy) director.timeline.timeScale(rate);
   });
   try {
     for (const step of session.actions) {
       if (replay !== session) return;
+      const stop = ['station', 'tunnel', 'telegram'].includes(step.type);
+      if (stop || !inCase || !director) {
+        const scene = resolveSequence(step);
+        if (scene) await new Promise(done => sequences.play(scene, done));
+        continue;
+      }
+      const rate = step.bot && aiSpeed.value === 'fast' ? 3.5 : 1;
       session.name = step.name;
       session.label = step.label;
       show(`${step.name} · überlegt`);
       await new Promise(resolve => setTimeout(resolve, 420 / rate));
       if (replay !== session) return;
       if (step.from !== step.room) {
-        await animate(done => director.move(step.avatar, step.from, step.room, done));
+        await animate(done => director.move(step.avatar, step.from, step.room, done), rate);
       } else {
         world.setMode(false, step.room, true, true);
         director.showPlayer(step.avatar, step.room);
@@ -124,15 +159,13 @@ async function playReplay(actions) {
       if (step.type === 'visit') continue;
       const avatars = playerState().avatars;
       const partner = ['trade', 'neighbor'].includes(step.type) ? avatars[(step.seat + 1) % avatars.length] : undefined;
-      await animate(done => director.action({
-        type: step.type, avatar: step.avatar, partner, room: step.room, returnRoom: step.room
-      }, done));
+      await animate(done => presentAction(step, { avatar: step.avatar, room: step.room }, partner, done), rate);
     }
   } finally {
     if (replay === session) stopReplay();
   }
 }
-window.addEventListener('midnight-solo-replay', event => { void playReplay(event.detail); });
+window.addEventListener('midnight-solo-replay', event => { void playReplay(event.detail.map(step => ({ ...step, bot: true }))); });
 window.addEventListener('midnight-online-replay', event => { void playReplay(event.detail); });
 
 function playerState() {
@@ -273,27 +306,48 @@ function updateWorld(state) {
   updateHUD(state);
 }
 
-function playAction(visual, state, after) {
-  const priorPanel = panel;
-  const acted = director.action({
-    type: visual.type,
-    avatar: state.avatars[visual.actor] ?? state.avatar,
-    partner: state.avatars[visual.partner],
-    room: visual.room ?? state.room,
-    returnRoom: state.room
-  }, () => {
-    if (!inCase) return;
-    if (priorPanel !== null) setPanel(priorPanel);
+function presentAction(visual, state, partner, after) {
+  const scene = resolveSequence(visual);
+  if (!scene || !sequences.enabled) { after?.(); return false; }
+  const done = () => { sequences.hide(); after?.(); };
+  if (loaded && inCase && director.action({
+    avatar: state.avatar, partner, room: visual.room ?? state.room, returnRoom: state.room, scene,
+    duration: sequences.duration(scene, true),
+    onShot: () => sequences.show(scene, true)
+  }, done)) return true;
+  return playStandalone(scene, after);
+}
+
+function playStandalone(scene, after) {
+  if (!scene || !sequences.enabled) { after?.(); return false; }
+  if (sequences.done) sequences.stop();
+  const inert = app.inert;
+  app.inert = true;
+  return sequences.play(scene, () => {
+    app.inert = inert && Boolean(replay);
     after?.();
   });
-  if (acted) setPanel(null);
+}
+
+function playAction(visual, state, after) {
+  const priorPanel = panel;
+  const acted = presentAction(visual, { ...state, avatar: state.avatars[visual.actor] ?? state.avatar },
+    state.avatars[visual.partner], () => {
+      if (inCase && priorPanel !== null) setPanel(priorPanel);
+      after?.();
+    });
+  if (acted && inCase) setPanel(null);
 }
 
 window.addEventListener('midnight-stage-action', event => {
   const state = playerState();
-  if (!loaded || !inCase || !state.playing) return;
+  if (!state.playing && typeof onlineView !== 'undefined' && onlineView) return;
   event.preventDefault();
   playAction(event.detail, state, event.detail.after);
+});
+
+window.addEventListener('midnight-journey', event => {
+  void playReplay(Array.isArray(event.detail) ? event.detail : [event.detail], true);
 });
 
 function updateHUD(state) {
@@ -465,7 +519,14 @@ app.addEventListener('click', event => {
 
 });
 window.addEventListener('midnight-menu-ambience', event => sound.cue(event.detail));
-window.addEventListener('midnight-finale-sound', event => sound.cue(event.detail));
+window.addEventListener('midnight-finale-establish', event => {
+  const shot = resolveSequence({ type: 'finale' });
+  event.detail.style.backgroundImage = 'url("' + shot.image + '")';
+  if (sequences.enabled) sound.cue(shot.cue, 0, Number(sequenceVolume.value));
+});
+window.addEventListener('midnight-finale-sound', event => {
+  if (sequences.enabled) sound.cue(event.detail, 0, Number(sequenceVolume.value));
+});
 window.addEventListener('midnight-notebook-sound', event => sound.cue(event.detail));
 window.addEventListener('midnight-notebook-inspect', event => {
   sound.cue('card');

@@ -228,7 +228,8 @@ class OnlineView {
     });
     const setGame = snapshot => {
       const next = snapshot.val();
-      const previousRevision = this.game?.revision;
+      const previousGame = this.game;
+      const previousRevision = previousGame?.revision;
       if (this.game?.phase !== next?.phase) this.panel = 0;
       if (this.game?.caseId !== next?.caseId) {
         this.guessDraft = undefined;
@@ -244,10 +245,16 @@ class OnlineView {
         if (visuals.length) {
           const steps = visuals.flatMap(event => (event.type === 'bot' ? MidnightOnline.cards(event.steps) : [{
             seat: event.actor, from: event.from ?? event.room, room: event.room, type: event.type
-          }]).map(step => ({ ...step, avatar: next.avatars[step.seat], name: next.names[step.seat],
+          }]).map(step => ({ ...step, bot: event.type === 'bot', avatar: next.avatars[step.seat], name: next.names[step.seat],
             label: ({ visit: 'Waggonwechsel', trade: 'Kartentausch', neighbor: 'Befragung', clock: 'Tatzeit beobachtet' })[step.type] || actions[step.room] })));
           if (steps.length) window.dispatchEvent(new CustomEvent('midnight-online-replay', { detail: steps }));
         }
+      }
+      if (previousGame && next?.round && (previousGame.phase === 'lobby' || previousGame.round !== next.round)) {
+        const journey = [{ type: 'station', round: next.round }];
+        if (this.modern && next.round === 3 && next.order.length > 2) journey.push({ type: 'tunnel' });
+        if (next.phase === 'telegram') journey.push({ type: 'telegram' });
+        window.dispatchEvent(new CustomEvent('midnight-journey', { detail: journey }));
       }
     };
     this.watch(ref.child('public'), setGame);

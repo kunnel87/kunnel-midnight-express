@@ -64,13 +64,13 @@ export class TrainAudio {
     this.master?.disconnect();
   }
 
-  cue(name, pan = 0) {
-    if (!this.enabled || document.hidden) return;
+  cue(name, pan = 0, volume = 1) {
+    if (!this.enabled || document.hidden || !volume) return;
     const presets = {
       rail: [105, .11, .38], door: [320, .47, .55], step: [145, .14, .44],
-      paper: [1600, .17, .24], write: [2200, .095, .10], card: [2600, .23, .28], steam: [780, .82, .17]
+      paper: [1600, .17, .24], write: [2200, .095, .10], card: [2600, .23, .28], luggage: [460, .31, .23], clock: [1750, .12, .13], telegram: [1200, .24, .18], steam: [780, .82, .17]
     };
-    const [frequency, duration, volume] = presets[name];
+    const [frequency, duration, gainLevel] = presets[name];
     const start = this.context.currentTime;
     const source = this.noise();
     const filter = this.context.createBiquadFilter();
@@ -79,7 +79,7 @@ export class TrainAudio {
     filter.Q.value = name === 'door' ? 3.2 : .8;
     const gain = this.context.createGain();
     gain.gain.setValueAtTime(.001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + .022);
+    gain.gain.exponentialRampToValueAtTime(Math.max(.001, gainLevel * volume), start + .022);
     gain.gain.exponentialRampToValueAtTime(.001, start + duration);
     const balance = this.context.createStereoPanner();
     balance.pan.value = pan;

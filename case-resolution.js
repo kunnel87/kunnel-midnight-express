@@ -195,7 +195,7 @@ const MidnightFinale = (() => {
         const face = element('div', undefined, 'case-reveal-card');
         if (step < 0) {
           face.append(element('p', 'Die Wahrheit kommt ans Licht'));
-          sound('steam');
+          window.dispatchEvent(new CustomEvent('midnight-finale-establish', { detail: backdrop }));
         }
         else {
           face.append(element('p', cats[step]), card(step, result.solution[step]));
