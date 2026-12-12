@@ -39,3 +39,10 @@ werden für jeden Spieler privat mit der Partie gespeichert.
 Die v1.3-Lobby verwendet `/roomsV13`. Einladungscodes aus v1.2.1 gelten
 weiterhin nur in der alten Lobby. Sollen beide Versionen übergangsweise
 laufen, die Regeln für `/rooms` vorerst beibehalten.
+
+## Bildschirmansicht ab v1.4
+
+Die Zugansicht kombiniert die vorhandenen Waggonbilder mit einem räumlichen
+CSS-Zugmodell. Über **Aktionen** und **Abteile & Profile** wechselst du innerhalb
+der Ermittlungen. **Notizen**, **Karten** und **Tagebuch** sind eigene Ansichten.
+Längere Kartenlisten, Notizen und die Fallauflösung haben Seitentasten.
