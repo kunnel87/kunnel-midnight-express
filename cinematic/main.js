@@ -46,6 +46,7 @@ cockpit.innerHTML = `
       <button type="button" data-panel="2">Karten</button><button type="button" data-panel="3">Tagebuch</button>
     </nav>
   </div>
+  <div class="wagon-blackout" aria-hidden="true"></div>
   <div class="sequence-controls" hidden><span role="status"></span>
     <button type="button">Überspringen</button>
   </div>`;
@@ -141,7 +142,6 @@ function handleRoom(id) {
   const button = app.querySelectorAll('.roomgallery button')[id];
   if (!button || button.disabled) return;
   setPanel(null);
-  sound.cue('door', Math.max(-1, Math.min(1, (id - (state.room ?? 0)) / 3)));
   button.click();
   reschedule();
 }
@@ -313,7 +313,7 @@ async function initialize() {
       sequenceHUD.querySelector('span').textContent = label;
       cockpit.classList.toggle('is-presenting', Boolean(label));
       updateHUD(playerState());
-    }, sound);
+    }, sound, cockpit.querySelector('.wagon-blackout'));
     world.quality(quality.value);
     inspector.quality(quality.value);
     await world.loadRoom(0);
@@ -397,11 +397,6 @@ ambientSound.onclick = () => {
   ambientSound.setAttribute('aria-pressed', String(sound.enabled));
 };
 app.addEventListener('click', event => {
-  const roomButton = event.target.closest('.roomgallery button');
-  if (roomButton) {
-    const index = [...roomButton.parentElement.children].indexOf(roomButton);
-    sound.cue('door', Math.max(-1, Math.min(1, (index - (playerState().room ?? 0)) / 3)));
-  }
   if (event.target.closest('.suspects button')) sound.cue('step');
   const pageButton = event.target.closest('.page-controls button');
   if (pageButton) {

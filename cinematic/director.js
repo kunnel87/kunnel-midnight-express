@@ -1,8 +1,10 @@
 import * as T from 'three';
 import gsap from 'gsap';
-import { wagonCenter, wagonSpacing } from './dining-layout.js';
+import { wagonCenter } from './dining-layout.js';
 const floor = .78;
 const aisle = .045;
+const exitThreshold = 4.35;
+const walkingSpeed = 1.35;
 const jointNames = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'head'];
 const jointPrefixes = ['arm-left', 'arm-right', 'leg-left', 'leg-right', 'head'];
 const actionTitles = {
@@ -19,10 +21,11 @@ function modelRig(model) {
 }
 
 export class TrainDirector {
-  constructor(world, onState, audio) {
+  constructor(world, onState, audio, blackout) {
     this.world = world;
     this.onState = onState;
     this.audio = audio;
+    this.blackout = blackout;
     const geometry = new T.BoxGeometry(.145, .012, .206);
     const material = new T.MeshStandardMaterial({ color: 0xe7d2a3, roughness: .64 });
     this.card = new T.Mesh(geometry, material);
@@ -52,13 +55,17 @@ export class TrainDirector {
       this.player = this.character(avatar);
       this.identity = avatar;
     }
-    if (this.player) {
-      this.player.model.visible = true;
-      this.player.model.position.set(wagonCenter(room) + .35, floor, aisle);
-      this.player.model.rotation.y = Math.PI / 2;
-      this.marker.position.set(wagonCenter(room) + .35, .875, aisle);
-      this.marker.visible = true;
-    }
+    this.placePlayer(room);
+  }
+
+  placePlayer(room) {
+    if (!this.player) return;
+    const x = wagonCenter(room) + .35;
+    this.player.model.visible = true;
+    this.player.model.position.set(x, floor, aisle);
+    this.player.model.rotation.y = Math.PI / 2;
+    this.marker.position.set(x, .875, aisle);
+    this.marker.visible = true;
   }
 
   move(avatar, from, to) {
@@ -66,36 +73,50 @@ export class TrainDirector {
     this.showPlayer(avatar, from);
     const actor = this.player;
     if (!actor || this.world.reduced.matches) {
-      this.showPlayer(avatar, to);
+      this.placePlayer(to);
       this.world.setMode(false, to, this.world.reduced.matches, true);
       return;
     }
-    const start = wagonCenter(from) + .35;
-    const end = wagonCenter(to) + .35;
-    const progress = { value: 0 };
-    const seconds = Math.min(3.1, 1.22 + Math.abs(to - from) * .44);
-    const direction = Math.sign(end - start);
+
+    const center = wagonCenter(from);
+    const start = center + .35;
+    const direction = Math.sign(wagonCenter(to) - center);
+    const exit = center + direction * exitThreshold;
+    const distance = Math.abs(exit - start);
+    const stride = { distance: 0 };
     this.begin('Waggonwechsel', to, () => {
+      this.blackout.style.opacity = '0';
       this.resetRig(actor);
-      this.showPlayer(avatar, to);
+      this.placePlayer(to);
     });
-    this.timeline.to(progress, {
-      value: 1, duration: seconds, ease: 'power1.inOut',
+    const timeline = this.timeline;
+    timeline.to(stride, {
+      distance, duration: distance / walkingSpeed, ease: 'none',
       onUpdate: () => {
-        const amount = progress.value;
-        const x = T.MathUtils.lerp(start, end, amount);
-        const step = Math.sin(amount * Math.abs(end - start) * 4.1);
-        actor.model.position.set(x, floor + Math.abs(step) * .035, aisle);
+        const x = start + direction * stride.distance;
+        const step = Math.sin(stride.distance * 7) * Math.min(1, (distance - stride.distance) * 5);
+        actor.model.position.set(x, floor + Math.abs(step) * .023, aisle);
         this.marker.position.x = x;
         actor.model.rotation.y = direction * Math.PI / 2;
-        this.rotation(actor, 'leftLeg', step * .40);
-        this.rotation(actor, 'rightLeg', -step * .40);
-        this.rotation(actor, 'leftArm', -step * .27);
-        this.rotation(actor, 'rightArm', step * .27);
-        this.world.followShot(x, 7.15, 7.1);
-        this.world.setCutaway(Math.max(0, Math.min(4, Math.round(-x / wagonSpacing))));
+        this.rotation(actor, 'leftLeg', step * .34);
+        this.rotation(actor, 'rightLeg', -step * .34);
+        this.rotation(actor, 'leftArm', -step * .21);
+        this.rotation(actor, 'rightArm', step * .21);
+        this.world.followShot(center + (x - start) * .65, 9.85, 8.2);
       }
-    });
+    }).call(() => this.audio.cue('door', -direction * .45))
+      .to(this.blackout, { opacity: 1, duration: .24, ease: 'power1.inOut' })
+      .addPause('>', () => {
+        this.blackout.style.opacity = '1';
+        this.resetRig(actor);
+        this.placePlayer(to);
+        this.world.setMode(false, to, true, true);
+        this.world.camera.lookAt(this.world.controls.target);
+        setTimeout(() => {
+          if (this.busy && this.timeline === timeline) timeline.resume();
+        }, 120);
+      })
+      .to(this.blackout, { opacity: 0, duration: .32, ease: 'power1.inOut' });
   }
 
   action({ type, avatar, partner, room, returnRoom }, after) {
