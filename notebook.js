@@ -40,7 +40,7 @@ const MidnightNotebook = (() => {
   function current() {
     if (typeof onlineView !== 'undefined' && onlineView) {
       const { player, game } = onlineView;
-      if (!player || !['play', 'guess'].includes(game?.phase) || player.challenge) return null;
+      if (!player || !['play', 'guess', 'telegram'].includes(game?.phase) || player.challenge) return null;
       const key = onlineView.notesKey;
       return {
         owner: key, round: game.round, data: model.projection(player, game.round),

@@ -89,8 +89,9 @@ function stopReplay() {
 }
 
 async function playReplay(actions) {
-  if (!inCase || !director || world.reduced.matches || aiSpeed.value === 'instant' || replay) return;
-  const session = {};
+  if (!inCase || !director || world.reduced.matches || aiSpeed.value === 'instant') return;
+  if (replay) { replay.actions.push(...actions); return; }
+  const session = { actions: [...actions] };
   replay = session;
   app.inert = true;
   cockpit.querySelector('.immersive-route').style.visibility = 'hidden';
@@ -106,7 +107,7 @@ async function playReplay(actions) {
     if (director.busy) director.timeline.timeScale(rate);
   });
   try {
-    for (const step of actions) {
+    for (const step of session.actions) {
       if (replay !== session) return;
       session.name = step.name;
       session.label = step.label;
@@ -120,6 +121,7 @@ async function playReplay(actions) {
         director.showPlayer(step.avatar, step.room);
       }
       if (replay !== session) return;
+      if (step.type === 'visit') continue;
       const avatars = playerState().avatars;
       const partner = ['trade', 'neighbor'].includes(step.type) ? avatars[(step.seat + 1) % avatars.length] : undefined;
       await animate(done => director.action({
@@ -131,6 +133,7 @@ async function playReplay(actions) {
   }
 }
 window.addEventListener('midnight-solo-replay', event => { void playReplay(event.detail); });
+window.addEventListener('midnight-online-replay', event => { void playReplay(event.detail); });
 
 function playerState() {
   if (typeof onlineView !== 'undefined' && onlineView) {
