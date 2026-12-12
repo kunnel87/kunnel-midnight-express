@@ -168,6 +168,8 @@ class OnlineView {
     this.render();
     this.watch(this.db.ref('.info/connected'), snapshot => {
       this.connected = snapshot.val() === true;
+      if (!this.connected) this.hostSession = undefined;
+      if (this.isHost && this.connected && !this.hostSession) this.publishHostPresence();
       this.render();
       this.processRequests();
     });
@@ -199,6 +201,27 @@ class OnlineView {
       this.hostHasRequests = Boolean(snapshot.val()?.requests);
       this.processRequests();
     });
+  }
+
+  async publishHostPresence() {
+    const presence = this.ref.child('public/hostPresence');
+    const session = presence.child('sessions').push();
+    this.hostSession = session;
+    const isCurrent = () => onlineView === this && this.hostSession === session;
+    try {
+      // Register cleanup before advertising this connection, including on abrupt exits.
+      await session.onDisconnect().remove();
+      if (!isCurrent()) return;
+      await presence.transaction(state => {
+        if (!isCurrent()) return;
+        return { enabled: true, sessions: { ...state?.sessions, [session.key]: true } };
+      }, undefined, false);
+      if (!isCurrent()) await session.remove();
+    } catch (error) {
+      if (!isCurrent()) return;
+      this.banner = 'Verbindungsstatus konnte nicht veröffentlicht werden.';
+      this.render();
+    }
   }
 
   async processRequests() {
@@ -267,6 +290,9 @@ class OnlineView {
   }
 
   close() {
+    const hostSession = this.hostSession;
+    this.hostSession = undefined;
+    if (hostSession) hostSession.remove().catch(() => {});
     this.listeners.forEach(stop => stop());
     clearTimeout(this.challengeTimer);
     onlineView = null;
@@ -281,8 +307,13 @@ class OnlineView {
     const waiting = Boolean(this.requested || this.pending);
     const enabled = this.connected && this.canAct() && !waiting;
     const seatCount = 1 + Object.keys(this.seats).length;
+    const presence = game?.hostPresence;
+    const hostOffline = presence?.enabled && !Object.keys(presence.sessions || {}).length;
+    const hostStatus = !this.isHost && this.connected && presence?.enabled && phase !== 'result'
+      ? (hostOffline ? 'Gastgeber ist nicht verbunden.' : 'Gastgeber ist verbunden.') : '';
     const status = !this.connected ? 'Verbindung unterbrochen. Der Raum wird automatisch wieder verbunden.'
-      : waiting ? 'Aktion wartet auf den Gastgeber.' : this.banner;
+      : waiting ? (hostOffline ? 'Dein Zug wartet auf die Rückkehr des Gastgebers.'
+        : 'Aktion wartet auf den Gastgeber.') : this.banner;
     let heading = 'Online-Raum';
     let body = '<p>Spielstand wird geladen …</p>';
     let configure = () => {};
@@ -330,7 +361,8 @@ class OnlineView {
 
     A.innerHTML = `<section><h2>${heading}</h2><p>Einladungscode <strong>${this.code}</strong></p>
       ${this.player && game?.order ? `<p>Du bist ${nameOf(game.order.indexOf(this.uid))}.</p>` : ''}
-      <p id="online-status" role="status"></p>${body}
+      <p id="online-status" role="status"></p>
+      ${hostStatus ? `<p id="online-host-status" role="status">${hostStatus}</p>` : ''}${body}
       <button class="secondary" id="online-menu">Hauptmenü</button></section>`;
     this.status(status);
     this.bind('online-menu', () => this.close());

@@ -11,6 +11,7 @@ anonym bei Firebase an. Für den Offline-Spielmodus ist Firebase nicht nötig.
 Der Gastgeber-Browser verwaltet Kartenverteilung, Spielzüge und Falllösung.
 Die Datenbankregeln schützen die privaten Daten vor anderen Mitspielern.
 Der Gastgeber hat als Spielleiter Zugriff auf die Hände und die Lösung.
+Seit v1.3.1 zeigt der Online-Raum den Verbindungsstatus des Gastgebers an.
 Während einer Unterbrechung beim Gastgeber warten neue Züge auf seine Rückkehr.
 Die Partie bleibt für alle Teilnehmer im selben Browserprofil unter **Online
 spielen → Raum wieder öffnen** verfügbar. Anonyme Identität und eigene
