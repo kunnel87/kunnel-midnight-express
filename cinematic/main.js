@@ -20,6 +20,16 @@ stage.innerHTML = '<canvas aria-label="Interaktive Zugansicht"></canvas>';
 header.append(stage);
 
 const settings = document.querySelector('main > details');
+const aiSpeedLabel = document.createElement('label');
+aiSpeedLabel.innerHTML = 'KI-Geschwindigkeit <select><option value="normal">Normal</option><option value="fast">Schnell</option><option value="instant">Sofort</option></select>';
+settings.append(aiSpeedLabel);
+const aiSpeed = aiSpeedLabel.querySelector('select');
+const storedSpeed = localStorage.getItem('midnight-ai-speed');
+aiSpeed.value = ['normal', 'fast', 'instant'].includes(storedSpeed) ? storedSpeed : 'fast';
+aiSpeed.onchange = () => {
+  localStorage.setItem('midnight-ai-speed', aiSpeed.value);
+  if (aiSpeed.value === 'instant') stopReplay();
+};
 const navigation = document.getElementById('nav');
 const roomNames = ['Salon', 'Speisewagen', 'Schlafabteil', 'Gepäckwagen', 'Bibliothek'];
 const cockpit = document.createElement('section');
@@ -61,7 +71,66 @@ const objectList = cockpit.querySelector('.immersive-object-list');
 const sequenceHUD = cockpit.querySelector('.sequence-controls');
 let world, loaded, director, scheduled = false, previous, panel = null;
 let inCase = false;
-sequenceHUD.querySelector('button').onclick = () => director?.skip();
+let replay;
+sequenceHUD.querySelector('button').onclick = () => replay ? stopReplay() : director?.skip();
+
+function stopReplay() {
+  if (!replay) return;
+  replay = null;
+  app.inert = false;
+  cockpit.querySelector('.immersive-route').style.visibility = '';
+  director.skip();
+  sequenceHUD.hidden = true;
+  cockpit.classList.remove('is-presenting');
+  // The actual human turn has already been saved independently of playback.
+  const state = playerState();
+  if (state.playing) world.setMode(false, state.room, true, true);
+  reschedule();
+}
+
+async function playReplay(actions) {
+  if (!inCase || !director || world.reduced.matches || aiSpeed.value === 'instant' || replay) return;
+  const session = {};
+  replay = session;
+  app.inert = true;
+  cockpit.querySelector('.immersive-route').style.visibility = 'hidden';
+  setPanel(null);
+  cockpit.classList.add('is-presenting');
+  const rate = aiSpeed.value === 'fast' ? 3.5 : 1;
+  const show = label => {
+    sequenceHUD.hidden = false;
+    sequenceHUD.querySelector('span').textContent = label;
+  };
+  const animate = start => new Promise(resolve => {
+    start(resolve);
+    if (director.busy) director.timeline.timeScale(rate);
+  });
+  try {
+    for (const step of actions) {
+      if (replay !== session) return;
+      session.name = step.name;
+      session.label = step.label;
+      show(`${step.name} · überlegt`);
+      await new Promise(resolve => setTimeout(resolve, 420 / rate));
+      if (replay !== session) return;
+      if (step.from !== step.room) {
+        await animate(done => director.move(step.avatar, step.from, step.room, done));
+      } else {
+        world.setMode(false, step.room, true, true);
+        director.showPlayer(step.avatar, step.room);
+      }
+      if (replay !== session) return;
+      const avatars = playerState().avatars;
+      const partner = ['trade', 'neighbor'].includes(step.type) ? avatars[(step.seat + 1) % avatars.length] : undefined;
+      await animate(done => director.action({
+        type: step.type, avatar: step.avatar, partner, room: step.room, returnRoom: step.room
+      }, done));
+    }
+  } finally {
+    if (replay === session) stopReplay();
+  }
+}
+window.addEventListener('midnight-solo-replay', event => { void playReplay(event.detail); });
 
 function playerState() {
   if (typeof onlineView !== 'undefined' && onlineView) {
@@ -118,6 +187,7 @@ function useFallback() {
 
 function finishView() {
   if (!inCase) return;
+  stopReplay();
   inCase = false;
   director.hide();
   cockpit.hidden = true;
@@ -133,7 +203,7 @@ function finishView() {
 
 function handleRoom(id) {
   const state = playerState();
-  if (!state.allowed || director.busy || state.room === id) return;
+  if (!state.allowed || director.busy || replay || state.room === id) return;
   // The online renderer exposes the canonical action only on its Actions tab.
   if (!app.querySelector('.roomgallery button') && typeof onlineView !== 'undefined' && onlineView) {
     onlineView.panel = 0;
@@ -169,6 +239,7 @@ for (const [index, label] of names.entries()) {
 }
 
 function updateWorld(state) {
+  if (replay) return;
   if (!state.playing || state.room === undefined) {
     finishView();
     return;
@@ -271,6 +342,7 @@ objects.onclick = () => {
 };
 
 cockpit.querySelector('[data-view="menu"]').onclick = () => {
+  stopReplay();
   if (typeof onlineView !== 'undefined' && onlineView) onlineView.close();
   else {
     save();
@@ -287,7 +359,7 @@ fullscreen.onclick = async () => {
 };
 cockpit.querySelectorAll('[data-panel]').forEach(button => {
   button.onclick = () => {
-    if (director.busy) return;
+    if (director.busy || replay) return;
     const index = Number(button.dataset.panel);
     hideObjects();
     setPanel(panel === index ? null : index);
@@ -295,7 +367,8 @@ cockpit.querySelectorAll('[data-panel]').forEach(button => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !inCase || document.querySelector('dialog[open]')) return;
-  if (director.busy) director.skip();
+  if (replay) stopReplay();
+  else if (director.busy) director.skip();
   else if (!objectList.hidden) hideObjects();
   else if (panel !== null) setPanel(null);
   else if (settings.open) settings.open = false;
@@ -309,10 +382,11 @@ async function initialize() {
       onObject: (label, model) => inspector.open({ title: label, object: model })
     });
     director = new TrainDirector(world, label => {
-      sequenceHUD.hidden = !label;
-      sequenceHUD.querySelector('span').textContent = label;
-      cockpit.classList.toggle('is-presenting', Boolean(label));
-      updateHUD(playerState());
+      sequenceHUD.hidden = !label && !replay;
+      sequenceHUD.querySelector('span').textContent = replay
+        ? `${replay.name} · ${label === 'Waggonwechsel' ? label : replay.label}` : label;
+      cockpit.classList.toggle('is-presenting', Boolean(label || replay));
+      if (!replay) updateHUD(playerState());
     }, sound, cockpit.querySelector('.wagon-blackout'));
     world.quality(quality.value);
     inspector.quality(quality.value);

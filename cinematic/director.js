@@ -67,13 +67,14 @@ export class TrainDirector {
     this.marker.visible = true;
   }
 
-  move(avatar, from, to) {
-    if (this.busy || from === to) return;
+  move(avatar, from, to, after) {
+    if (this.busy || from === to) { after?.(); return; }
     this.showPlayer(avatar, from);
     const actor = this.player;
     if (!actor || this.world.reduced.matches) {
       this.placePlayer(to);
       this.world.setMode(false, to, this.world.reduced.matches, true);
+      after?.();
       return;
     }
 
@@ -88,7 +89,7 @@ export class TrainDirector {
       this.blackout.style.opacity = '0';
       this.resetRig(actor);
       this.placePlayer(to);
-    });
+    }, after);
     const timeline = this.timeline;
     timeline.to(stride, {
       distance, duration: distance / walkingSpeed, ease: 'none',
@@ -226,7 +227,7 @@ export class TrainDirector {
     for (const joint of jointNames) this.rotation(actor, joint, 0);
   }
 
-  begin(label, returnRoom, done) {
+  begin(label, returnRoom, done, after) {
     this.busy = true;
     this.world.presenting = true;
     this.world.controls.enabled = false;
@@ -240,6 +241,7 @@ export class TrainDirector {
       done();
       this.world.setMode(false, returnRoom, true, true);
       this.onState('');
+      after?.();
     };
     this.timeline = gsap.timeline({ onComplete: () => this.finish?.() });
   }

@@ -164,9 +164,12 @@ test('The computer planner uses its own observations, respects available options
   const seen = [[0, 0, 0], [0, 0, 0], [1, 0, 0], [1, 0, 1]];
   const snapshot = plain(seen);
   assert.deepEqual(plain(computer.accusation(categories, seen, identity)), [0, 1, 0, 0, 0]);
-  assert.equal(computer.investigation(categories, seen, 1, [], 'normal', identity), 0);
-  assert.equal(computer.investigation(categories, seen, 1, [0], 'normal', identity), 2);
-  assert.equal(computer.investigation(categories, seen, 1, [0, 2], 'normal', identity), undefined);
+  const state = { room: 0, hand: [], observations: seen, remaining: 1, used: [] };
+  assert.equal(computer.choose(categories, state, 'normal', identity).room, 0);
+  state.used = ['0:0', '0:1'];
+  assert.equal(computer.choose(categories, state, 'normal', identity).room, 2);
+  state.used = [0, 1, 2, 3, 4].flatMap(room => [room + ':0', room + ':1']);
+  assert.equal(computer.choose(categories, state, 'normal', identity), undefined);
   assert.deepEqual(seen, snapshot);
 });
 
