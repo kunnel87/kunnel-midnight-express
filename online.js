@@ -1,5 +1,5 @@
 /* Firebase stays unloaded until the player opens the online mode. */
-const onlineRules = { costs, limits, actions, shuffle, budget: roundBudget };
+const onlineRules = { actions, shuffle };
 const onlineSessionKey = 'midnight-online-room-v13';
 let onlineServices;
 let onlineView;
@@ -166,6 +166,10 @@ class OnlineView {
     Object.assign(this, { code, ref, isHost, player: null, game: null, seats: {}, requested: null, pending: null });
     localStorage.setItem(onlineSessionKey, code);
     this.render();
+    this.serverOffset = 0;
+    this.watch(this.db.ref('.info/serverTimeOffset'), snapshot => {
+      this.serverOffset = Number(snapshot.val()) || 0;
+    });
     this.watch(this.db.ref('.info/connected'), snapshot => {
       this.connected = snapshot.val() === true;
       if (!this.connected) this.hostSession = undefined;
@@ -242,7 +246,8 @@ class OnlineView {
     try {
       this.hostHasRequests = false;
       await this.ref.transaction(room =>
-        room && MidnightOnline.process(room, onlineRules) ? room : undefined, undefined, false);
+        room && MidnightOnline.process(room, { ...onlineRules, now: () => this.serverNow() })
+          ? room : undefined, undefined, false);
     } catch (error) {
       this.hostHasRequests = false;
       this.banner = error.message;
@@ -281,6 +286,7 @@ class OnlineView {
 
   async send(type, value = 0) {
     if (!this.canAct() || this.pending || this.requested || !this.connected) return;
+    if (this.player?.challenge && (type !== 'clockAnswer' || this.showTimes)) return;
     const id = this.ref.push().key;
     this.pending = id;
     this.banner = '';
@@ -299,19 +305,28 @@ class OnlineView {
     return this.game?.order?.[this.game.turn] === this.uid;
   }
 
+  serverNow() {
+    return Date.now() + this.serverOffset;
+  }
+
   loadClock() {
     if (!this.player?.challenge) {
       clearTimeout(this.challengeTimer);
-      this.challengeRevision = undefined;
+      this.clockUntil = undefined;
       this.showTimes = false;
-    } else if (this.challengeRevision === undefined && this.game?.phase === 'play') {
-      this.challengeRevision = this.game.revision;
-      this.showTimes = true;
-      this.challengeTimer = setTimeout(() => {
-        this.showTimes = false;
-        this.render();
-      }, 3500);
+      return;
     }
+    if (this.game?.phase !== 'play') return;
+    const until = this.player.challengeUntil || this.clockUntil || this.serverNow() + MidnightRules.clockDisplayTime;
+    if (this.clockUntil === until) return;
+    this.clockUntil = until;
+    const timeLeft = until - this.serverNow();
+    this.showTimes = timeLeft > 0;
+    clearTimeout(this.challengeTimer);
+    if (this.showTimes) this.challengeTimer = setTimeout(() => {
+      this.showTimes = false;
+      this.render();
+    }, timeLeft);
   }
 
   close() {
