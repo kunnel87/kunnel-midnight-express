@@ -55,7 +55,7 @@ const MidnightSolo = (() => {
       const from = player.room;
       player.room = choice.room;
       used.add(plan.category + ':' + plan.method);
-      const focused = focus(player, ((game.avatar || 0) + game.turn) % categories.length, plan);
+      const focused = game.specialties !== false && focus(player, (game.avatars?.[game.turn] ?? ((game.avatar || 0) + game.turn) % categories.length), plan);
       if (focused) plan = applyFocus(plan);
       const picks = MidnightRules.collectEvidence(others, next, null, plan, shuffle);
       const sampled = picks.map(({ card }) => [...card]);

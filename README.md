@@ -1,6 +1,9 @@
 # kunnel-midnight-express
  Kunnel Midnight Express – Detective Mystery Game
 
+Version v2.5 ergänzt [private Online-Räume und gemischte Partien](ONLINE-V25.md).
+Die [Firebase-Freigabe](FIREBASE-V25.md) beschreibt die neuen Datenbankregeln.
+
 Version v2.4 überarbeitet das [private Ermittlungsbuch](NOTEBOOK.md).
 
 Version v2.3 ergänzt [lokale KI-Ermittler und Solo-Reiseereignisse](AI-UPDATE.md).

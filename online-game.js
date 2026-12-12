@@ -12,8 +12,17 @@ const MidnightOnline = (() => {
   };
 
   function start(room, categories, randomize) {
-    const order = members(room);
-    if (room.public.phase !== 'lobby' || order.length < 2 || order.length > 5) return;
+    const people = members(room);
+    if (room.public.phase !== 'lobby' || people.length < 2 || people.length > 5) return;
+    if (room.version === 25 && people.some(uid => !room.profiles?.[uid]?.ready ||
+      !Object.keys(room.presence?.[uid] || {}).length)) return;
+    if (room.version === 25) {
+      const explicit = people.map(uid => room.profiles[uid].avatar).filter(avatar => MidnightRules.isIndex(avatar));
+      if (new Set(explicit).size !== explicit.length) return;
+    }
+    const count = room.version === 25 ? Math.min(room.options?.aiCount || 0, 5 - people.length) : 0;
+    const bots = Array.from({ length: count }, (_, index) => 'bot-' + index);
+    const order = [...people, ...bots];
     const { solution, hands, depot } = MidnightRules.deal(categories, order.length, randomize, { reserve: true });
     room.secret = depot.length ? { solution, depot } : { solution };
     room.private = Object.fromEntries(order.map((uid, index) => [uid, { hand: hands[index], room: 0 }]));
@@ -26,10 +35,104 @@ const MidnightOnline = (() => {
     room.public = { phase: 'play', order, round: 1, turn: 0, actions: MidnightRules.budget(1), active: order[0], revision: 0 };
     if (depot.length) room.public.hasDepot = true;
     if (hostPresence) room.public.hostPresence = hostPresence;
-    room.public.avatars = order.map((uid, index) => {
-      const selection = room.avatars?.[uid];
-      return Number.isInteger(selection) && selection >= 0 && selection < 5 ? selection : index;
+    if (room.version !== 25) {
+      room.public.avatars = order.map((uid, index) => {
+        const selection = room.avatars?.[uid];
+        return Number.isInteger(selection) && selection >= 0 && selection < 5 ? selection : index;
+      });
+      return true;
+    }
+    const selected = new Set(people.map(uid => room.profiles[uid].avatar).filter(avatar => MidnightRules.isIndex(avatar)));
+    room.public.avatars = [];
+    room.public.names = order.map((uid, index) => {
+      const preferred = room.profiles?.[uid]?.avatar;
+      const available = [0, 1, 2, 3, 4].find(avatar => !selected.has(avatar) && !room.public.avatars.includes(avatar));
+      const avatar = MidnightRules.isIndex(preferred) && !room.public.avatars.includes(preferred) ? preferred : available ??
+        [0, 1, 2, 3, 4].find(id => !room.public.avatars.includes(id));
+      room.public.avatars.push(avatar);
+      return room.profiles?.[uid]?.name || (index < people.length ? 'Ermittler ' + (index + 1) : 'Kommissar ' + (index - people.length + 1));
     });
+    if (bots.length) room.public.bots = bots;
+    room.public.positions = order.map(() => 0);
+    return true;
+  }
+
+  function publish(room, visual) {
+    if (room.version !== 25) return;
+    const game = room.public;
+    game.visuals = [...cards(game.visuals), { id: game.revision, ...visual }].slice(-16);
+  }
+
+  function travel(room) {
+    const game = room.public;
+    const round = game.round;
+    Object.assign(game, MidnightRules.advance(round, game.turn, game.order.length));
+    game.active = game.order[game.turn];
+    if (game.round === round) return;
+    game.order.forEach(id => {
+      const player = hand(room, id);
+      MidnightNotebookModel.record(player, game.round, cards(player.hand));
+    });
+  }
+
+  function advanceJourney(room, rules) {
+    const round = room.public.round;
+    travel(room);
+    const game = room.public;
+    if (room.version !== 25 || game.order.length < 3 || round === game.round) return;
+    if (game.round === 3) {
+      game.order.forEach((uid, seat) => {
+        const previous = (seat + game.order.length - 1) % game.order.length;
+        const next = MidnightRules.nextSeat(seat, game.order.length);
+        for (const neighbor of [previous, next]) {
+          const clue = rules.shuffle([...hand(room, game.order[neighbor]).hand])[0];
+          if (clue) see(hand(room, uid), clue, game.round);
+        }
+      });
+      game.log = ['München: Alle Ermittler haben im Tunnel privat Hinweise gesammelt.', ...cards(game.log)].slice(0, 30);
+    }
+    if (game.round === 6) {
+      game.phase = 'telegram';
+      game.actions = 0;
+    }
+  }
+
+  function telegram(room, uid, value) {
+    const game = room.public;
+    hand(room, uid).telegram = value;
+    if (++game.turn === game.order.length) {
+      game.phase = 'play';
+      game.turn = 0;
+      game.actions = MidnightRules.budget(game.round);
+    }
+    game.active = game.order[game.turn];
+    game.revision++;
+  }
+
+  function accuse(room, uid, value) {
+    const game = room.public;
+    hand(room, uid).guess = value;
+    if (++game.turn === game.order.length) {
+      const solution = room.secret.solution;
+      game.result = {
+        solution,
+        scores: game.order.map(id => MidnightRules.score(hand(room, id).guess, solution))
+      };
+      if (room.version === 25 && game.order.length > 2) {
+        const entries = game.order.map((id, index) => {
+          const player = hand(room, id);
+          return { ...player, name: String(index), telegram: player.telegram?.map(value => value === '-' ? null : Number(value)) };
+        });
+        const ranking = MidnightSolo.ranking(entries, solution);
+        game.result.winners = ranking.filter(entry => MidnightSolo.compare(entry, ranking[0]) === 0)
+          .map(entry => Number(entry.name));
+      }
+      game.phase = 'result';
+      delete game.active;
+    } else {
+      game.active = game.order[game.turn];
+    }
+    game.revision++;
   }
 
   function apply(room, uid, request, rules) {
@@ -44,20 +147,12 @@ const MidnightOnline = (() => {
       game.log = [`Ermittler ${game.turn + 1}: ${message}`, ...cards(game.log)].slice(0, 30);
     };
 
+    if (game.phase === 'telegram' && type === 'telegram' && typeof value === 'string' && /^[0-4-]{5}$/.test(value)) {
+      telegram(room, uid, Array.from(value));
+      return;
+    }
     if (game.phase === 'guess' && type === 'accuse' && typeof value === 'string' && /^[0-4]{5}$/.test(value)) {
-      player.guess = Array.from(value, Number);
-      if (++game.turn === game.order.length) {
-        const solution = room.secret.solution;
-        game.result = {
-          solution,
-          scores: game.order.map(id => MidnightRules.score(hand(room, id).guess, solution))
-        };
-        game.phase = 'result';
-        delete game.active;
-      } else {
-        game.active = game.order[game.turn];
-      }
-      game.revision++;
+      accuse(room, uid, Array.from(value, Number));
       return;
     }
     if (game.phase !== 'play') return 'Diese Aktion ist jetzt nicht verfügbar.';
@@ -69,6 +164,7 @@ const MidnightOnline = (() => {
       case 'visit':
         if (!MidnightRules.isIndex(value)) return 'Unbekanntes Abteil.';
         player.room = value;
+        if (game.positions) game.positions[game.turn] = value;
         delete player.evidence;
         break;
       case 'investigate':
@@ -122,15 +218,7 @@ const MidnightOnline = (() => {
       case 'end': {
         delete player.used;
         delete player.evidence;
-        const round = game.round;
-        Object.assign(game, MidnightRules.advance(round, game.turn, game.order.length));
-        if (round !== game.round) {
-          game.order.forEach(id => {
-            const investigator = hand(room, id);
-            MidnightNotebookModel.record(investigator, game.round, cards(investigator.hand));
-          });
-        }
-        game.active = game.order[game.turn];
+        advanceJourney(room, rules);
         break;
       }
       default:
@@ -149,9 +237,15 @@ const MidnightOnline = (() => {
       const request = requests[uid];
       if (!request) continue;
       if (room.private[uid]) {
-        const error = apply(room, uid, request, rules);
-        const receipt = { id: request.id, message: error || '' };
         const actor = room.public.order.indexOf(uid);
+        const from = hand(room, uid).room;
+        const error = room.private[uid].receipt?.id === request.id || room.private[uid].accepted?.[request.id]
+          ? 'Diese Aktion wurde bereits verarbeitet.' : apply(room, uid, request, rules);
+        const receipt = { id: request.id, message: error || '' };
+        if (room.version === 25 && !error) {
+          const player = hand(room, uid);
+          player.accepted = { ...player.accepted, [request.id]: true };
+        }
         const type = request.type === 'clockAnswer' ? 'clock' : request.type;
         const startsClock = type === 'investigate' && !!room.private[uid].challenge;
         if (!error && !startsClock && ['investigate', 'neighbor', 'trade', 'clock'].includes(type) && request.type !== 'clock') {
@@ -160,6 +254,13 @@ const MidnightOnline = (() => {
           if (type === 'trade' || type === 'neighbor') receipt.visual.partner = (actor + 1) % room.public.order.length;
           else if (Number.isInteger(source)) receipt.visual.partner = source;
         }
+        if (!error && receipt.visual) {
+          const { type, actor, room: position } = receipt.visual;
+          const visual = { type, actor, room: position };
+          if (['trade', 'neighbor'].includes(type)) visual.partner = (actor + 1) % room.public.order.length;
+          publish(room, visual);
+        }
+        if (!error && type === 'visit' && from !== request.value) publish(room, { type, actor, from, room: request.value });
         room.private[uid].receipt = receipt;
       }
       delete requests[uid];
@@ -167,5 +268,33 @@ const MidnightOnline = (() => {
     return true;
   }
 
-  return { start, process, members, cards };
+  function runBot(room, categories, rules) {
+    const game = room.public;
+    const uid = game.active;
+    if (!game.bots?.includes(uid)) return false;
+    const player = hand(room, uid);
+    const observations = MidnightSolo.view(player, game.round, game.actions, []).observations;
+    if (game.phase === 'telegram') {
+      const forecast = MidnightComputer.probabilities(categories, observations)
+        .map(row => row.includes(1) ? String(row.indexOf(1)) : '-');
+      telegram(room, uid, forecast);
+    } else if (game.phase === 'guess') {
+      accuse(room, uid, MidnightComputer.accusation(categories, observations, rules.shuffle));
+    } else if (game.phase === 'play') {
+      const turn = { ...game, players: game.order.map(id => hand(room, id)),
+        specialties: false, difficulty: room.options?.difficulty || 'normal' };
+      const steps = MidnightSolo.playTurn(turn, categories, rules.shuffle);
+      game.positions[game.turn] = player.room;
+      game.revision++;
+      for (const step of steps) {
+        const label = step.type === 'trade' ? 'Kartentausch' : step.type === 'neighbor' ? 'Nachbarn befragen' : rules.actions[step.room];
+        game.log = [game.names[step.seat] + ': ' + label, ...cards(game.log)].slice(0, 30);
+      }
+      publish(room, { type: 'bot', actor: game.turn, ...(steps.length ? { steps } : {}) });
+      advanceJourney(room, rules);
+    } else return false;
+    return true;
+  }
+
+  return { start, process, members, cards, runBot };
 })();
