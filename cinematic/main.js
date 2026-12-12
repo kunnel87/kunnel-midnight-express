@@ -1,7 +1,7 @@
 import { TrainWorld } from './world.js';
 import { Inspector } from './inspect.js';
 import { TrainAudio } from './sound.js';
-import { DiningWalk } from './first-person.js';
+import { TrainDirector } from './director.js';
 import { diningRoom } from './dining-layout.js';
 
 const app = document.getElementById('app');
@@ -32,7 +32,6 @@ cockpit.innerHTML = `
     <div class="immersive-top">
       <div class="immersive-route"><strong id="immersive-room"></strong><p id="immersive-turn" role="status"></p><p id="immersive-message"></p></div>
       <div class="immersive-tools">
-        <button type="button" data-view="perspective">Zugübersicht</button>
         <button type="button" data-view="objects" aria-expanded="false" hidden>Objekte</button>
         <button type="button" data-view="fullscreen" aria-label="Vollbild">⛶</button>
         <button type="button" data-view="settings" aria-label="Einstellungen">⚙</button>
@@ -41,26 +40,27 @@ cockpit.innerHTML = `
     </div>
     <div class="immersive-object-list" aria-label="Objekte in Reichweite" hidden></div>
     <div class="immersive-location-controls" aria-label="Waggons"></div>
+    <div class="immersive-portraits" aria-label="Ermittlerprofile"></div>
     <nav class="immersive-tabs" aria-label="Spielansichten">
       <button type="button" data-panel="0">Aktionen</button><button type="button" data-panel="1">Notizen</button>
       <button type="button" data-panel="2">Karten</button><button type="button" data-panel="3">Tagebuch</button>
     </nav>
   </div>
-  <div class="walk-controls" hidden><span class="walk-status" role="status"></span>
-    <span class="walk-help">WASD · Maus ziehen</span>
-    <div class="walk-stick" role="group" aria-label="Joystick für Bewegung"><span></span></div>
+  <div class="sequence-controls" hidden><span role="status"></span>
+    <button type="button">Überspringen</button>
   </div>`;
 document.body.append(cockpit);
 const view = cockpit.querySelector('.immersive-viewport');
 const rooms = cockpit.querySelector('.immersive-location-controls');
-const perspective = cockpit.querySelector('[data-view="perspective"]');
 const fullscreen = cockpit.querySelector('[data-view="fullscreen"]');
 
 const objects = cockpit.querySelector('[data-view="objects"]');
 const objectList = cockpit.querySelector('.immersive-object-list');
 
-let world, loaded, walk, scheduled = false, previous, panel = null;
-let travellingTo, preferOverview = false, inCase = false;
+const sequenceHUD = cockpit.querySelector('.sequence-controls');
+let world, loaded, director, scheduled = false, previous, panel = null;
+let inCase = false;
+sequenceHUD.querySelector('button').onclick = () => director?.skip();
 
 function playerState() {
   if (typeof onlineView !== 'undefined' && onlineView) {
@@ -78,7 +78,8 @@ function playerState() {
       message: document.getElementById('online-status')?.textContent || document.getElementById('online-host-status')?.textContent,
       allowed: game?.phase === 'play' && connected && game.active === uid && !pending && !requested && !player?.challenge,
       avatar: avatars[playerIndex] ?? 0,
-      visitors: Array.from(avatars).filter((_, index) => index !== playerIndex)
+      avatars,
+      receipt: player?.receipt
     };
   }
   const game = typeof g === 'undefined' ? undefined : g;
@@ -94,7 +95,7 @@ function playerState() {
     actions: game?.actions,
     allowed: game?.phase === 'play' && game?.reveal,
     avatar: avatars[game?.turn] ?? selection,
-    visitors: avatars.filter((_, index) => index !== game?.turn)
+    avatars
   };
 }
 
@@ -116,7 +117,8 @@ function useFallback() {
 
 function finishView() {
   if (!inCase) return;
-  walk.exit();
+  inCase = false;
+  director.hide();
   cockpit.hidden = true;
   settings.open = false;
   hideObjects();
@@ -125,15 +127,12 @@ function finishView() {
   header.append(stage);
   world.isometric = false;
   world.setMode(true, 0, false, true);
-  inCase = false;
   previous = undefined;
-  travellingTo = undefined;
-  preferOverview = false;
 }
 
 function handleRoom(id) {
   const state = playerState();
-  if (!state.allowed || walk.active || walk.pending) return;
+  if (!state.allowed || director.busy || state.room === id) return;
   // The online renderer exposes the canonical action only on its Actions tab.
   if (!app.querySelector('.roomgallery button') && typeof onlineView !== 'undefined' && onlineView) {
     onlineView.panel = 0;
@@ -141,11 +140,9 @@ function handleRoom(id) {
   }
   const button = app.querySelectorAll('.roomgallery button')[id];
   if (!button || button.disabled) return;
-  preferOverview = false;
-  travellingTo = id;
   setPanel(null);
   sound.cue('door', Math.max(-1, Math.min(1, (id - (state.room ?? 0)) / 3)));
-  if (id !== state.room) button.click();
+  button.click();
   reschedule();
 }
 
@@ -155,6 +152,20 @@ for (const [id, label] of roomNames.entries()) {
   button.textContent = label;
   button.onclick = () => handleRoom(id);
   rooms.append(button);
+}
+
+const portraits = cockpit.querySelector('.immersive-portraits');
+const names = typeof vals === 'undefined' ? [] : vals[0];
+for (const [index, label] of names.entries()) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-label', label);
+  const image = new Image();
+  image.src = 'portrait' + index + '.jpg';
+  image.alt = '';
+  button.append(image);
+  button.onclick = () => { if (!director.busy && typeof bio === 'function') bio(index); };
+  portraits.append(button);
 }
 
 function updateWorld(state) {
@@ -173,25 +184,46 @@ function updateWorld(state) {
   }
   const seatChanged = previous && state.key !== previous.key;
   const roomChanged = previous && state.room !== previous.room;
-  if (seatChanged || roomChanged) {
-    walk.exit();
-    preferOverview = false;
+  if (seatChanged) {
+    director.skip();
     world.setMode(false, state.room, false, true);
   }
-  // Online visits are acknowledged by the existing game state before entry.
-  const arrived = travellingTo === state.room;
-  if (arrived) travellingTo = undefined;
-  const shouldEnter = (fresh || arrived || seatChanged || roomChanged) &&
-    state.room === diningRoom && !preferOverview;
-  if (shouldEnter && world.rooms[diningRoom]) walk.enter(state.avatar, state.visitors, state.key);
-  else if (shouldEnter) travellingTo = diningRoom;
+  if (roomChanged && !seatChanged) director.move(state.avatar, previous.room, state.room);
+  if (!director.busy) director.showPlayer(state.avatar, state.room);
+
+  const visual = state.receipt?.visual;
+  const newReceipt = previous && state.receipt?.id !== previous.receipt?.id;
+  if (visual && newReceipt && !seatChanged) playAction(visual, state);
   if (state.challenge && !previous?.challenge) setPanel(0);
   previous = state;
   updateHUD(state);
 }
 
+function playAction(visual, state, after) {
+  const priorPanel = panel;
+  const acted = director.action({
+    type: visual.type,
+    avatar: state.avatars[visual.actor] ?? state.avatar,
+    partner: state.avatars[visual.partner],
+    room: visual.room ?? state.room,
+    returnRoom: state.room
+  }, () => {
+    if (!inCase) return;
+    if (priorPanel !== null) setPanel(priorPanel);
+    after?.();
+  });
+  if (acted) setPanel(null);
+}
+
+window.addEventListener('midnight-stage-action', event => {
+  const state = playerState();
+  if (!loaded || !inCase || !state.playing) return;
+  event.preventDefault();
+  playAction(event.detail, state, event.detail.after);
+});
+
 function updateHUD(state) {
-  const inside = walk.active || walk.pending;
+  const presenting = director.busy;
   const player = state.turn === undefined ? '' : `Ermittler ${state.turn + 1} · `;
   const total = typeof roundBudget === 'function' ? '/' + roundBudget(state.round) : '';
   for (const [id, value] of [
@@ -202,14 +234,13 @@ function updateHUD(state) {
     const element = document.getElementById(id);
     if (element.textContent !== value) element.textContent = value;
   }
-  perspective.textContent = inside ? 'Zugübersicht' : 'Ego-Perspektive';
-  perspective.hidden = state.room !== diningRoom;
-  perspective.disabled = !world.rooms[diningRoom];
-  rooms.hidden = Boolean(inside);
-  objects.hidden = !inside;
-  if (!inside) hideObjects();
+  for (const [index, button] of [...portraits.children].entries()) {
+    button.setAttribute('aria-current', String(index === (state.avatars[state.turn] ?? state.avatar)));
+  }
+  objects.hidden = state.room !== diningRoom || presenting;
+  if (objects.hidden) hideObjects();
   [...rooms.children].forEach((button, index) => {
-    button.disabled = !state.allowed || !world.rooms[index];
+    button.disabled = presenting || !state.allowed || !world.rooms[index];
     button.setAttribute('aria-pressed', String(index === state.room));
   });
 }
@@ -234,7 +265,7 @@ objects.onclick = () => {
     };
     return button;
   }));
-  if (!nearby.length) objectList.textContent = 'Tritt näher an einen Tisch.';
+  if (!nearby.length) objectList.textContent = 'Hier sind keine Objekte verfügbar.';
   objectList.hidden = false;
   objects.setAttribute('aria-expanded', 'true');
 };
@@ -254,19 +285,9 @@ fullscreen.onclick = async () => {
     else await document.documentElement.requestFullscreen();
   } catch { /* The stage already fills the viewport on browsers without native fullscreen. */ }
 };
-perspective.onclick = () => {
-  const state = playerState();
-  if (walk.active || walk.pending) {
-    preferOverview = true;
-    walk.exit();
-  } else if (state.room === diningRoom && world.rooms[diningRoom]) {
-    preferOverview = false;
-    walk.enter(state.avatar, state.visitors, state.key);
-  }
-  updateHUD(state);
-};
 cockpit.querySelectorAll('[data-panel]').forEach(button => {
   button.onclick = () => {
+    if (director.busy) return;
     const index = Number(button.dataset.panel);
     hideObjects();
     setPanel(panel === index ? null : index);
@@ -274,10 +295,10 @@ cockpit.querySelectorAll('[data-panel]').forEach(button => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !inCase || document.querySelector('dialog[open]')) return;
-  if (!objectList.hidden) hideObjects();
+  if (director.busy) director.skip();
+  else if (!objectList.hidden) hideObjects();
   else if (panel !== null) setPanel(null);
   else if (settings.open) settings.open = false;
-  else if (walk.active || walk.pending) perspective.click();
 });
 
 async function initialize() {
@@ -287,12 +308,12 @@ async function initialize() {
       onCharacter: id => app.querySelectorAll('.suspects button')[id]?.click(),
       onObject: (label, model) => inspector.open({ title: label, object: model })
     });
-    walk = new DiningWalk(world, cockpit, () => {
-      const state = playerState();
-      return state.room === diningRoom && state.allowed && panel === null && !settings.open && objectList.hidden &&
-        !document.querySelector('dialog[open]');
+    director = new TrainDirector(world, label => {
+      sequenceHUD.hidden = !label;
+      sequenceHUD.querySelector('span').textContent = label;
+      cockpit.classList.toggle('is-presenting', Boolean(label));
+      updateHUD(playerState());
     }, sound);
-    world.walkController = walk;
     world.quality(quality.value);
     inspector.quality(quality.value);
     await world.loadRoom(0);
