@@ -359,8 +359,12 @@ fullscreen.onclick = async () => {
 };
 cockpit.querySelectorAll('[data-panel]').forEach(button => {
   button.onclick = () => {
-    if (director.busy || replay) return;
     const index = Number(button.dataset.panel);
+    if (index === 1 || index === 2) {
+      MidnightNotebook.open(index === 2 ? 'hand' : 'notes');
+      return;
+    }
+    if (director.busy || replay) return;
     hideObjects();
     setPanel(panel === index ? null : index);
   };
@@ -409,22 +413,6 @@ function update() {
     const submenu = app.querySelector('[data-board="locations"] .board-switch button:first-child');
     submenu?.click();
   }
-  for (const card of app.querySelectorAll('.clue')) {
-    if (card.classList.contains('cinematic-card')) continue;
-    card.classList.add('cinematic-card');
-    const label = card.textContent.trim();
-    const cardImage = card.querySelector('img')?.src;
-    const match = cardImage?.match(/weapon([0-4])\.jpg$/);
-    const inspect = document.createElement('button');
-    inspect.type = 'button';
-    inspect.className = 'cinematic-card-open';
-    inspect.setAttribute('aria-label', label + ' ansehen');
-    inspect.onclick = () => {
-      sound.cue('card');
-      inspector.open({ title: label, image: cardImage, evidence: match ? Number(match[1]) : undefined });
-    };
-    card.append(inspect);
-  }
   const evidencePanel = app.querySelector('.evidence');
   const weapon = evidencePanel && ['Dolch', 'Gift', 'Seidenschal', 'Revolver', 'Brieföffner']
     .findIndex(name => new RegExp(`\\b${name}\\b`, 'i').test(evidencePanel.textContent));
@@ -436,14 +424,7 @@ function update() {
     button.onclick = () => inspector.open({ title: evidencePanel.firstChild.textContent.trim(), evidence: weapon });
     evidencePanel.append(button);
   }
-  const note = app.querySelector('.note');
-  if (note?.parentElement && !note.closest('.cinematic-book')) {
-    const holder = note.parentElement;
-    const cover = document.createElement('div');
-    cover.className = 'cinematic-book';
-    while (holder.firstChild) cover.append(holder.firstChild);
-    holder.append(cover);
-  }
+
 }
 const reschedule = () => {
   if (!scheduled) {
@@ -478,14 +459,12 @@ app.addEventListener('click', event => {
 }, true);
 app.addEventListener('click', event => {
   if (event.target.closest('.suspects button')) sound.cue('step');
-  const pageButton = event.target.closest('.page-controls button');
-  if (pageButton) {
-    sound.cue('paper');
-    const book = pageButton.closest('.cinematic-book');
-    if (book && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      book.animate([{ transform: 'perspective(650px) rotateY(-12deg)' }, { transform: 'perspective(650px) rotateY(0)' }],
-        { duration: 340, easing: 'ease-out' });
-    }
-  }
+
+});
+window.addEventListener('midnight-menu-ambience', event => sound.cue(event.detail));
+window.addEventListener('midnight-notebook-sound', event => sound.cue(event.detail));
+window.addEventListener('midnight-notebook-inspect', event => {
+  sound.cue('card');
+  inspector.open(event.detail);
 });
 initialize();

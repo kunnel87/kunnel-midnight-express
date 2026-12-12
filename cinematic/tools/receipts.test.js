@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../../online-game.js', import.meta.url), 'utf8');
-const shared = await readFile(new URL('../../game-rules.js', import.meta.url), 'utf8');
+const shared = (await Promise.all(['game-rules.js', 'notebook-model.js'].map(file =>
+  readFile(new URL('../../' + file, import.meta.url), 'utf8')))).join('\n');
 const engine = vm.runInNewContext(shared + '\n' + source + '\nMidnightOnline;');
 const rules = {
   costs: [1, 2, 1, 2, 2], limits: [1, 2, 1, 2, 2], actions: ['Salon'], shuffle: cards => cards,

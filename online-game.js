@@ -5,7 +5,8 @@ const MidnightOnline = (() => {
   // RTDB treats null and empty collections as absent.
   const cards = value => Object.values(value || {});
   const same = (a, b) => a.join(':') === b.join(':');
-  const see = (player, card) => {
+  const see = (player, card, round) => {
+    MidnightNotebookModel.record(player, round, [card]);
     const seen = cards(player.seen);
     if (!seen.some(other => same(card, other))) player.seen = [...seen, card];
   };
@@ -16,7 +17,11 @@ const MidnightOnline = (() => {
     const { solution, hands, depot } = MidnightRules.deal(categories, order.length, randomize, { reserve: true });
     room.secret = depot.length ? { solution, depot } : { solution };
     room.private = Object.fromEntries(order.map((uid, index) => [uid, { hand: hands[index], room: 0 }]));
-    order.forEach(uid => { hand(room, uid).seen = [...hand(room, uid).hand]; });
+    order.forEach(uid => {
+      const player = hand(room, uid);
+      player.seen = [...player.hand];
+      MidnightNotebookModel.record(player, 1, player.hand);
+    });
     const { hostPresence } = room.public;
     room.public = { phase: 'play', order, round: 1, turn: 0, actions: MidnightRules.budget(1), active: order[0], revision: 0 };
     if (depot.length) room.public.hasDepot = true;
@@ -85,7 +90,7 @@ const MidnightOnline = (() => {
           player.challenge = found;
           player.challengeUntil = (rules.now?.() ?? Date.now()) + MidnightRules.clockDisplayTime;
         } else {
-          found.forEach(card => see(player, card));
+          found.forEach(card => see(player, card, game.round));
           player.evidence = { type: 'found', cards: found, sources: picks.map(pick => game.order.indexOf(pick.owner.id)) };
         }
         addLog(clock ? 'Uhren beobachtet' : neighbor ? (depot ? 'Mitspieler und Depot geprüft' : 'Nachbarn befragt') : rules.actions[category]);
@@ -95,7 +100,7 @@ const MidnightOnline = (() => {
         if (!player.challenge || !MidnightRules.isIndex(value)) return 'Keine gültige Uhrzeit.';
         const found = MidnightRules.clockAnswer(player.challenge, value, player.challengeUntil, rules.now?.() ?? Date.now());
         if (!found) return 'Warte, bis die Uhrzeiten ausgeblendet sind.';
-        found.forEach(card => see(player, card));
+        found.forEach(card => see(player, card, game.round));
         player.evidence = { type: 'clock', cards: found };
         delete player.challenge;
         delete player.challengeUntil;
@@ -107,19 +112,27 @@ const MidnightOnline = (() => {
         const exchange = MidnightRules.exchange(player, other, value, rules.shuffle);
         if (!exchange) return 'Dieser Tausch ist nicht möglich.';
         const { offered, received } = exchange;
-        see(other, offered);
-        see(player, received);
+        see(other, offered, game.round);
+        see(player, received, game.round);
         player.evidence = { type: 'trade', cards: [received] };
         game.actions -= 2;
         addLog('eine Karte getauscht');
         break;
       }
-      case 'end':
+      case 'end': {
         delete player.used;
         delete player.evidence;
-        Object.assign(game, MidnightRules.advance(game.round, game.turn, game.order.length));
+        const round = game.round;
+        Object.assign(game, MidnightRules.advance(round, game.turn, game.order.length));
+        if (round !== game.round) {
+          game.order.forEach(id => {
+            const investigator = hand(room, id);
+            MidnightNotebookModel.record(investigator, game.round, cards(investigator.hand));
+          });
+        }
         game.active = game.order[game.turn];
         break;
+      }
       default:
         return 'Unbekannte Aktion.';
     }

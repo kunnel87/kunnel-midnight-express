@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 const load = name => readFile(new URL('../../' + name, import.meta.url), 'utf8');
-const sources = await Promise.all(['game-rules.js', 'online-game.js', 'computer-player.js'].map(load));
+const sources = await Promise.all(['game-rules.js', 'notebook-model.js', 'online-game.js', 'computer-player.js'].map(load));
 const { rules, engine, computer } = vm.runInNewContext(sources.join('\n') +
   '\n({ rules: MidnightRules, engine: MidnightOnline, computer: MidnightComputer });');
 const categories = Array.from({ length: 5 }, () => ['A', 'B', 'C', 'D', 'E']);
