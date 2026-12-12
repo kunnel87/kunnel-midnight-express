@@ -461,6 +461,7 @@ app.addEventListener('click', event => {
   if (event.target.closest('.suspects button')) sound.cue('step');
 
 });
+window.addEventListener('midnight-menu-ambience', event => sound.cue(event.detail));
 window.addEventListener('midnight-notebook-sound', event => sound.cue(event.detail));
 window.addEventListener('midnight-notebook-inspect', event => {
   sound.cue('card');
