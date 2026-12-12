@@ -252,15 +252,15 @@ class OnlineView {
     };
     this.watch(ref.child('public'), setGame);
     this.avatar = null;
-    if (this.modern) {
+    if (this.modern && !isHost) {
       this.watch(ref.child('host'), snapshot => { this.hostId = snapshot.val(); this.render(); });
       this.watch(ref.child('profiles'), snapshot => { this.profiles = snapshot.val() || {}; this.render(); });
       this.watch(ref.child('presence'), snapshot => { this.presences = snapshot.val() || {}; this.render(); });
       this.watch(ref.child('options'), snapshot => { this.options = snapshot.val() || {}; this.render(); });
-    } else {
+    } else if (!this.modern) {
       this.watch(ref.child('avatars').child(this.uid), snapshot => { this.avatar = snapshot.val(); this.render(); });
     }
-    this.watch(ref.child('seats'), snapshot => {
+    if (!this.modern || !isHost) this.watch(ref.child('seats'), snapshot => {
       this.seats = snapshot.val() || {};
       this.render();
     });
@@ -285,7 +285,15 @@ class OnlineView {
       const room = snapshot.val();
       this.claims = room?.claims || {};
       this.hostHasRequests = Boolean(room?.requests || room?.public?.bots?.includes(room.public.active));
-      if (this.modern && this.game?.phase === 'lobby') this.render();
+      if (this.modern) {
+        const presence = room?.presence || {};
+        const presenceChanged = JSON.stringify(presence) !== JSON.stringify(this.presences || {});
+        this.presences = presence;
+        this.profiles = room?.profiles || {};
+        this.options = room?.options || {};
+        this.seats = room?.seats || {};
+        if (presenceChanged || this.game?.phase === 'lobby') this.render();
+      }
       this.processRequests();
     });
   }

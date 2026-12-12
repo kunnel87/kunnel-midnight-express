@@ -80,7 +80,7 @@ test('The planner receives only detached public turn state and the active player
   solo.playTurn(game, categories, identity, {
     choose(options, state) {
       calls++;
-      assert.deepEqual(Object.keys(state).sort(), ['hand', 'observations', 'remaining', 'room', 'round', 'used']);
+      assert.deepEqual(Object.keys(state).sort(), ['hand', 'observations', 'remaining', 'room', 'round', 'specialty', 'used']);
       assert.deepEqual(plain(state.hand), before[1]);
       assert.deepEqual(plain(state.observations), seen);
       assert.equal(options.length, 5);

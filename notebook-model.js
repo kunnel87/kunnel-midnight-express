@@ -13,8 +13,14 @@ const MidnightNotebookModel = (() => {
     if (!recordable.length) return;
     const known = values(player.notebookEvidence?.[round]);
     const updated = new Map(known.filter(validCard).map(card => [card.join(':'), card]));
-    for (const card of recordable) updated.set(card.join(':'), [...card]);
-    if (updated.size) player.notebookEvidence = { ...player.notebookEvidence, [round]: [...updated.values()] };
+    let changed = false;
+    for (const card of recordable) {
+      const key = card.join(':');
+      if (updated.has(key)) continue;
+      updated.set(key, [...card]);
+      changed = true;
+    }
+    if (changed) player.notebookEvidence = { ...player.notebookEvidence, [round]: [...updated.values()] };
   }
 
   function projection(player, round) {

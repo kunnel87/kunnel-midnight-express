@@ -10,12 +10,12 @@ const MidnightSolo = (() => {
     }
   }
 
-  function view(player, round, remaining, used) {
+  function view(player, round, remaining, used, specialty) {
     return {
       round, remaining, room: player.room,
       hand: player.hand.map(card => [...card]),
       observations: player.seen.map(card => [...card]),
-      used: [...used]
+      used: [...used], ...(specialty !== undefined ? { specialty } : {})
     };
   }
 
@@ -34,9 +34,13 @@ const MidnightSolo = (() => {
     const used = new Set();
     const publicActions = [];
     let remaining = game.actions;
+    const avatar = game.avatars?.[game.turn] ?? ((game.avatar || 0) + game.turn) % categories.length;
+    const depot = game.depot?.length ? { hand: game.depot } : null;
     remember(player, game.round, player.hand);
     while (remaining > 0) {
-      const choice = planner.choose(categories.map(options => [...options]), view(player, game.round, remaining, used), game.difficulty, shuffle);
+      const specialty = !player.focusUsed && game.specialties !== false ? avatar : undefined;
+      const choice = planner.choose(categories.map(options => [...options]),
+        view(player, game.round, remaining, used, specialty), game.difficulty, shuffle);
       if (!choice || !MidnightRules.isIndex(choice.room, categories.length)) break;
       if (choice.type === 'trade') {
         if (remaining < 2 || used.has('trade') || choice.room !== player.room) break;
@@ -55,9 +59,9 @@ const MidnightSolo = (() => {
       const from = player.room;
       player.room = choice.room;
       used.add(plan.category + ':' + plan.method);
-      const focused = game.specialties !== false && focus(player, (game.avatars?.[game.turn] ?? ((game.avatar || 0) + game.turn) % categories.length), plan);
+      const focused = specialty !== undefined && focus(player, avatar, plan);
       if (focused) plan = applyFocus(plan);
-      const picks = MidnightRules.collectEvidence(others, next, null, plan, shuffle);
+      const picks = MidnightRules.collectEvidence(others, next, depot, plan, shuffle);
       const sampled = picks.map(({ card }) => [...card]);
       const evidence = plan.clock ? planner.clockEvidence(sampled,
         view(player, game.round, remaining, used).observations, game.difficulty, shuffle) : sampled;

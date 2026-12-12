@@ -76,3 +76,21 @@ test('Published results are withheld until the final accusation and a rematch in
   assert(act('a', 'visit', 4, completedRevision));
   assert.equal(room.private.a.room, 0);
 });
+
+test('Legacy hotseat and Solo saves resume with private defaults and preserve an active clock', () => {
+  const saved = {
+    mode: 'local', phase: 'play', turn: 1, round: 2, actions: 3, reveal: true,
+    solution, players: [{ hand: [[0, 0, 0]] }, { hand: [[0, 1, 0]], room: 2 }],
+    clock: { until: 5000, cards: [[4, 0, 0]] }
+  };
+  const adapted = rules.restoreLocal(saved);
+  assert.equal(adapted.reveal, false);
+  assert.equal(adapted.players[0].room, 0);
+  assert.deepEqual(plain(adapted.players[0].seen), [[0, 0, 0]]);
+  assert.equal(adapted.players[1].room, 2);
+  assert.equal(adapted.clock.until, 5000);
+  assert.throws(() => rules.restoreLocal({ ...saved, turn: 7 }), /Sitzplatz/);
+  assert.throws(() => rules.restoreLocal({ ...saved, actions: 50 }), /Zeitbudget/);
+  const oldSolo = { ...saved, mode: 'solo', players: [...saved.players, { hand: [] }], reveal: undefined };
+  assert.equal(rules.restoreLocal(oldSolo).reveal, true);
+});
