@@ -16,7 +16,7 @@ async function nodes(name) {
 test('Each wagon has separate cutaway parts, doors, wheels and a poseable passenger', async () => {
   for (let id = 0; id < 5; id++) {
     const names = await nodes('wagon-' + id);
-    for (const name of ['wagon-' + id, 'character-' + id, 'roof', 'exterior', 'door-left', 'door-right',
+    for (const name of ['wagon-' + id, 'character-' + id, 'roof', 'exterior', 'cutaway-roof', 'door-left', 'door-right',
       'head', 'arm-left', 'arm-right', 'leg-left', 'leg-right']) {
       assert(names.includes(name), `wagon-${id}: ${name}`);
     }
@@ -40,4 +40,25 @@ test('The dining interior and five avatar models are exported', async () => {
   assert((await nodes('wagon-1')).includes('dining-interior-side'));
   const avatars = await nodes('avatars');
   for (let id = 0; id < 5; id++) assert(avatars.includes('character-' + id));
+});
+
+test('The detailed Speisewagen includes inspectable objects and cached PBR wood maps', async () => {
+  const dining = await nodes('wagon-1');
+  for (const kind of ['glass', 'menu', 'lamp']) assert(dining.includes('dining-object-' + kind));
+  const serviceWorker = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
+  for (const kind of ['color', 'normal', 'rough']) {
+    const path = 'materials/wood-' + kind + '.webp';
+    const data = await readFile(new URL(path, assets));
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    assert(serviceWorker.includes(path));
+  }
+});
+
+test('The five new cutaways have distinct, purpose-built interior geometry', async () => {
+  const fixtures = ['salon-sideboard', 'carved-service-bar', 'sleeping-berth', 'brass-luggage-rack', 'inlaid-bookshelf'];
+  for (const [id, fixture] of fixtures.entries()) {
+    const names = await nodes('wagon-' + id);
+    assert(names.includes(fixture), fixture);
+    assert(names.includes('dining-window-row'), fixture + ' window row');
+  }
 });

@@ -1,7 +1,7 @@
 import { TrainWorld } from './world.js';
 import { Inspector } from './inspect.js';
 import { TrainAudio } from './sound.js';
-import { DiningWalk } from './first-person.js';
+import { TrainDirector } from './director.js';
 import { diningRoom } from './dining-layout.js';
 
 const app = document.getElementById('app');
@@ -19,7 +19,48 @@ stage.className = 'cinematic-stage';
 stage.innerHTML = '<canvas aria-label="Interaktive Zugansicht"></canvas>';
 header.append(stage);
 
-let world, loaded, activeRoom = 0, roomDialog, walk, mode = 'menu', scheduled = false;
+const settings = document.querySelector('main > details');
+const navigation = document.getElementById('nav');
+const roomNames = ['Salon', 'Speisewagen', 'Schlafabteil', 'Gepäckwagen', 'Bibliothek'];
+const cockpit = document.createElement('section');
+cockpit.className = 'immersive-world';
+cockpit.hidden = true;
+cockpit.setAttribute('aria-label', '3D-Spielwelt');
+cockpit.innerHTML = `
+  <div class="immersive-viewport"></div>
+  <div class="immersive-hud">
+    <div class="immersive-top">
+      <div class="immersive-route"><strong id="immersive-room"></strong><p id="immersive-turn" role="status"></p><p id="immersive-message"></p></div>
+      <div class="immersive-tools">
+        <button type="button" data-view="objects" aria-expanded="false" hidden>Objekte</button>
+        <button type="button" data-view="fullscreen" aria-label="Vollbild">⛶</button>
+        <button type="button" data-view="settings" aria-label="Einstellungen">⚙</button>
+        <button type="button" data-view="menu">Menü</button>
+      </div>
+    </div>
+    <div class="immersive-object-list" aria-label="Objekte in Reichweite" hidden></div>
+    <div class="immersive-location-controls" aria-label="Waggons"></div>
+    <div class="immersive-portraits" aria-label="Ermittlerprofile"></div>
+    <nav class="immersive-tabs" aria-label="Spielansichten">
+      <button type="button" data-panel="0">Aktionen</button><button type="button" data-panel="1">Notizen</button>
+      <button type="button" data-panel="2">Karten</button><button type="button" data-panel="3">Tagebuch</button>
+    </nav>
+  </div>
+  <div class="sequence-controls" hidden><span role="status"></span>
+    <button type="button">Überspringen</button>
+  </div>`;
+document.body.append(cockpit);
+const view = cockpit.querySelector('.immersive-viewport');
+const rooms = cockpit.querySelector('.immersive-location-controls');
+const fullscreen = cockpit.querySelector('[data-view="fullscreen"]');
+
+const objects = cockpit.querySelector('[data-view="objects"]');
+const objectList = cockpit.querySelector('.immersive-object-list');
+
+const sequenceHUD = cockpit.querySelector('.sequence-controls');
+let world, loaded, director, scheduled = false, previous, panel = null;
+let inCase = false;
+sequenceHUD.querySelector('button').onclick = () => director?.skip();
 
 function playerState() {
   if (typeof onlineView !== 'undefined' && onlineView) {
@@ -29,10 +70,16 @@ function playerState() {
     return {
       key: onlineView.code + ':' + uid,
       room: player?.room,
-      playing: game?.phase === 'play',
+      playing: Boolean(game?.phase === 'play' && player),
+      round: game?.round,
+      turn: game?.turn,
+      actions: game?.actions,
+      challenge: Boolean(player?.challenge),
+      message: document.getElementById('online-status')?.textContent || document.getElementById('online-host-status')?.textContent,
       allowed: game?.phase === 'play' && connected && game.active === uid && !pending && !requested && !player?.challenge,
       avatar: avatars[playerIndex] ?? 0,
-      visitors: Array.from(avatars).filter((_, index) => index !== playerIndex)
+      avatars,
+      receipt: player?.receipt
     };
   }
   const game = typeof g === 'undefined' ? undefined : g;
@@ -42,37 +89,231 @@ function playerState() {
   return {
     key: player,
     room: player?.room,
-    playing: game?.phase === 'play' && game?.reveal,
+    playing: Boolean(game?.phase === 'play' && game?.reveal && app.querySelector('.scene')),
+    round: game?.round,
+    turn: game?.turn,
+    actions: game?.actions,
     allowed: game?.phase === 'play' && game?.reveal,
     avatar: avatars[game?.turn] ?? selection,
-    visitors: avatars.filter((_, index) => index !== game?.turn)
+    avatars
   };
 }
 
+function setPanel(index) {
+  panel = index;
+  document.body.classList.toggle('immersive-panel-open', index !== null);
+  cockpit.querySelectorAll('[data-panel]').forEach(button =>
+    button.setAttribute('aria-pressed', String(index !== null && Number(button.dataset.panel) === index)));
+  if (index !== null && !navigation.hidden) navigation.children[index]?.click();
+}
+
 function useFallback() {
+  finishView();
   document.body.classList.remove('cinematic-ready');
   document.body.classList.add('cinematic-fallback');
   stage.hidden = true;
-  if (roomDialog?.open) roomDialog.close();
+  world?.renderer.setAnimationLoop(null);
 }
 
-const handleRoom = id => {
+function finishView() {
+  if (!inCase) return;
+  inCase = false;
+  director.hide();
+  cockpit.hidden = true;
+  settings.open = false;
+  hideObjects();
+  setPanel(null);
+  document.body.classList.remove('immersive-playing');
+  header.append(stage);
+  world.isometric = false;
+  world.setMode(true, 0, false, true);
+  previous = undefined;
+}
+
+function handleRoom(id) {
+  const state = playerState();
+  if (!state.allowed || director.busy || state.room === id) return;
+  // The online renderer exposes the canonical action only on its Actions tab.
+  if (!app.querySelector('.roomgallery button') && typeof onlineView !== 'undefined' && onlineView) {
+    onlineView.panel = 0;
+    onlineView.render();
+  }
   const button = app.querySelectorAll('.roomgallery button')[id];
-  if (walk?.active || walk?.pending) return;
-  if (!button || button.disabled || !playerState().allowed) {
-    world?.setMode(false, id);
+  if (!button || button.disabled) return;
+  setPanel(null);
+  sound.cue('door', Math.max(-1, Math.min(1, (id - (state.room ?? 0)) / 3)));
+  button.click();
+  reschedule();
+}
+
+for (const [id, label] of roomNames.entries()) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.onclick = () => handleRoom(id);
+  rooms.append(button);
+}
+
+const portraits = cockpit.querySelector('.immersive-portraits');
+const names = typeof vals === 'undefined' ? [] : vals[0];
+for (const [index, label] of names.entries()) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-label', label);
+  const image = new Image();
+  image.src = 'portrait' + index + '.jpg';
+  image.alt = '';
+  button.append(image);
+  button.onclick = () => { if (!director.busy && typeof bio === 'function') bio(index); };
+  portraits.append(button);
+}
+
+function updateWorld(state) {
+  if (!state.playing || state.room === undefined) {
+    finishView();
     return;
   }
-  activeRoom = id;
-  button.click();
+  const fresh = !inCase;
+  if (fresh) {
+    inCase = true;
+    cockpit.hidden = false;
+    document.body.classList.add('immersive-playing');
+    view.prepend(stage);
+    world.isometric = true;
+    world.setMode(false, state.room, true, true);
+  }
+  const seatChanged = previous && state.key !== previous.key;
+  const roomChanged = previous && state.room !== previous.room;
+  if (seatChanged) {
+    director.skip();
+    world.setMode(false, state.room, false, true);
+  }
+  if (roomChanged && !seatChanged) director.move(state.avatar, previous.room, state.room);
+  if (!director.busy) director.showPlayer(state.avatar, state.room);
+
+  const visual = state.receipt?.visual;
+  const newReceipt = previous && state.receipt?.id !== previous.receipt?.id;
+  if (visual && newReceipt && !seatChanged) playAction(visual, state);
+  if (state.challenge && !previous?.challenge) setPanel(0);
+  previous = state;
+  updateHUD(state);
+}
+
+function playAction(visual, state, after) {
+  const priorPanel = panel;
+  const acted = director.action({
+    type: visual.type,
+    avatar: state.avatars[visual.actor] ?? state.avatar,
+    partner: state.avatars[visual.partner],
+    room: visual.room ?? state.room,
+    returnRoom: state.room
+  }, () => {
+    if (!inCase) return;
+    if (priorPanel !== null) setPanel(priorPanel);
+    after?.();
+  });
+  if (acted) setPanel(null);
+}
+
+window.addEventListener('midnight-stage-action', event => {
+  const state = playerState();
+  if (!loaded || !inCase || !state.playing) return;
+  event.preventDefault();
+  playAction(event.detail, state, event.detail.after);
+});
+
+function updateHUD(state) {
+  const presenting = director.busy;
+  const player = state.turn === undefined ? '' : `Ermittler ${state.turn + 1} · `;
+  const total = typeof roundBudget === 'function' ? '/' + roundBudget(state.round) : '';
+  for (const [id, value] of [
+    ['immersive-room', roomNames[state.room] || ''],
+    ['immersive-turn', `${player}Etappe ${state.round}/6 · ${state.actions}${total} Zeit`],
+    ['immersive-message', state.message || '']
+  ]) {
+    const element = document.getElementById(id);
+    if (element.textContent !== value) element.textContent = value;
+  }
+  for (const [index, button] of [...portraits.children].entries()) {
+    button.setAttribute('aria-current', String(index === (state.avatars[state.turn] ?? state.avatar)));
+  }
+  objects.hidden = state.room !== diningRoom || presenting;
+  if (objects.hidden) hideObjects();
+  [...rooms.children].forEach((button, index) => {
+    button.disabled = presenting || !state.allowed || !world.rooms[index];
+    button.setAttribute('aria-pressed', String(index === state.room));
+  });
+}
+
+function hideObjects() {
+  objectList.hidden = true;
+  objects.setAttribute('aria-expanded', 'false');
+}
+
+objects.onclick = () => {
+  if (!objectList.hidden) { hideObjects(); return; }
+  setPanel(null);
+  settings.open = false;
+  const nearby = world.nearbyDiningObjects();
+  objectList.replaceChildren(...nearby.map(([label, model]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = () => {
+      hideObjects();
+      inspector.open({ title: label, object: model });
+    };
+    return button;
+  }));
+  if (!nearby.length) objectList.textContent = 'Hier sind keine Objekte verfügbar.';
+  objectList.hidden = false;
+  objects.setAttribute('aria-expanded', 'true');
 };
+
+cockpit.querySelector('[data-view="menu"]').onclick = () => {
+  if (typeof onlineView !== 'undefined' && onlineView) onlineView.close();
+  else {
+    save();
+    menu();
+  }
+};
+cockpit.querySelector('[data-view="settings"]').onclick = () => { settings.open = !settings.open; };
+fullscreen.hidden = !document.fullscreenEnabled || !document.documentElement.requestFullscreen;
+fullscreen.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { /* The stage already fills the viewport on browsers without native fullscreen. */ }
+};
+cockpit.querySelectorAll('[data-panel]').forEach(button => {
+  button.onclick = () => {
+    if (director.busy) return;
+    const index = Number(button.dataset.panel);
+    hideObjects();
+    setPanel(panel === index ? null : index);
+  };
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !inCase || document.querySelector('dialog[open]')) return;
+  if (director.busy) director.skip();
+  else if (!objectList.hidden) hideObjects();
+  else if (panel !== null) setPanel(null);
+  else if (settings.open) settings.open = false;
+});
 
 async function initialize() {
   try {
     world = new TrainWorld(stage.querySelector('canvas'), {
       onRoom: handleRoom,
-      onCharacter: id => app.querySelectorAll('.suspects button')[id]?.click()
+      onCharacter: id => app.querySelectorAll('.suspects button')[id]?.click(),
+      onObject: (label, model) => inspector.open({ title: label, object: model })
     });
+    director = new TrainDirector(world, label => {
+      sequenceHUD.hidden = !label;
+      sequenceHUD.querySelector('span').textContent = label;
+      cockpit.classList.toggle('is-presenting', Boolean(label));
+      updateHUD(playerState());
+    }, sound);
     world.quality(quality.value);
     inspector.quality(quality.value);
     await world.loadRoom(0);
@@ -80,135 +321,19 @@ async function initialize() {
     document.body.classList.add('cinematic-ready');
     update();
     await Promise.allSettled([world.loadLocomotive(), world.loadAvatars(), ...[1, 2, 3, 4].map(id => world.loadRoom(id))]);
-    updateRooms();
+    update();
   } catch {
     useFallback();
   }
 }
 
-function openBoard() {
-  if (!loaded || stage.hidden) return;
-  if (!roomDialog) {
-    roomDialog = document.createElement('dialog');
-    roomDialog.className = 'cinematic-board-dialog';
-    roomDialog.innerHTML = `<div class="cinematic-board-top"><strong>3D-Zug</strong><button class="secondary" type="button" aria-label="Kamera zurücksetzen">Kamera ↺</button><button class="secondary enter-dining" type="button" disabled>Ego-Perspektive</button><button type="button">Schließen</button></div>
-      <div class="cinematic-board-view"><div class="walk-controls" hidden>
-      <span class="walk-status" role="status"></span>
-      <span class="walk-help">WASD · Maus ziehen</span>
-      <div class="walk-stick" role="group" aria-label="Joystick für Bewegung"><span></span></div>
-      </div></div><div class="cinematic-board-controls"><div class="cinematic-rooms" aria-label="Waggons"></div><div class="cinematic-actions" aria-label="Verfügbare Aktionen"></div></div>`;
-    document.body.append(roomDialog);
-    const [reset, perspective, close] = roomDialog.querySelectorAll('button');
-    walk = new DiningWalk(world, roomDialog, () => {
-      const state = playerState();
-      return state.room === diningRoom && state.allowed;
-    }, sound);
-    world.walkController = walk;
-    reset.onclick = () => {
-      walk.exit();
-      world.setMode(false, Number(app.querySelector('.scene')?.dataset.room || 0), false, true);
-      updateRooms();
-    };
-    perspective.onclick = () => {
-      if (walk.active || walk.pending) walk.exit();
-      else {
-        const state = playerState();
-        if (state.room !== diningRoom || !state.playing || !world.rooms[diningRoom]) return;
-        walk.enter(state.avatar, state.visitors, state.key);
-      }
-      updateRooms();
-    };
-    close.onclick = () => roomDialog.close();
-    roomDialog.addEventListener('close', () => {
-      walk.exit();
-      world.isometric = false;
-      update();
-    });
-  }
-  roomDialog.querySelector('.cinematic-board-view').append(stage);
-  roomDialog.showModal();
-  world.isometric = true;
-  world.setMode(false, activeRoom, false, true);
-  updateRooms();
-}
-
-function updateRooms() {
-  if (!roomDialog?.open) return;
-  const container = roomDialog.querySelector('.cinematic-rooms');
-  const perspective = roomDialog.querySelector('.enter-dining');
-  const inside = walk?.active || walk?.pending;
-  const stateNow = playerState();
-  perspective.textContent = inside ? 'Zugübersicht' : 'Ego-Perspektive';
-  perspective.disabled = !inside && !(stateNow.playing && stateNow.room === diningRoom && world.rooms[diningRoom]);
-  perspective.title = perspective.disabled ? 'Ego-Perspektive im Speisewagen verfügbar' : '';
-  const buttons = [...app.querySelectorAll('.roomgallery button')];
-  if (!container.childElementCount) {
-    ['Salon', 'Speisewagen', 'Schlafabteil', 'Gepäckwagen', 'Bibliothek'].forEach((label, id) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'secondary';
-      button.textContent = label;
-      button.onclick = () => { handleRoom(id); updateRooms(); };
-      container.append(button);
-    });
-  }
-  [...container.children].forEach((button, id) => {
-    button.setAttribute('aria-pressed', String(id === world.room));
-    button.dataset.available = String(!inside && Boolean(buttons[id] && !buttons[id].disabled));
-    button.disabled = Boolean(inside);
-  });
-  const actions = roomDialog.querySelector('.cinematic-actions');
-  const originals = stateNow.allowed ? [...app.querySelectorAll('.roomactions button, .end-turn')].filter(button => !button.disabled) : [];
-  const names = originals.map(button => button.textContent.trim());
-  const state = names.join('\n');
-  if (actions.dataset.state !== state) {
-    actions.dataset.state = state;
-    actions.replaceChildren(...names.map((label, index) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = label;
-      button.onclick = () => {
-        roomDialog.close();
-        const available = [...app.querySelectorAll('.roomactions button, .end-turn')].filter(item => !item.disabled);
-        if (playerState().allowed && available[index]?.textContent.trim() === label) available[index].click();
-      };
-      return button;
-    }));
-  }
-
-}
-
 function update() {
   scheduled = false;
   if (!loaded || stage.hidden) return;
-  const scene = app.querySelector('.scene');
-  const activeSection = scene?.closest('section');
-  const playing = Boolean(activeSection && !activeSection.classList.contains('hiddenpanel'));
-  if (scene) activeRoom = Number(scene.dataset.room || 0);
-  mode = playing || roomDialog?.open ? 'game' : 'menu';
-  if (!roomDialog?.open) {
-    // Tall screens display the board directly. Compact layouts reuse the header and the full board dialog.
-    const host = playing && scene.clientHeight ? scene : header;
-    if (stage.parentElement !== host) host.prepend(stage);
-    world.setMode(mode === 'menu', activeRoom);
-  } else {
-    const state = playerState();
-    if (!state.playing) {
-      roomDialog.close();
-      return;
-    }
-    if (state.room !== diningRoom && (walk?.active || walk?.pending)) walk.exit();
-    if (world.room !== activeRoom && activeRoom !== previousRoom) world.setMode(false, activeRoom);
-    updateRooms();
-  }
-  previousRoom = activeRoom;
-  if (playing && !activeSection.querySelector('.cinematic-open')) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'secondary cinematic-open';
-    button.textContent = '3D-Zug';
-    button.onclick = openBoard;
-    (activeSection.querySelector('.board-switch') || scene).after(button);
+  updateWorld(playerState());
+  if (inCase && panel === 0) {
+    const submenu = app.querySelector('[data-board="locations"] .board-switch button:first-child');
+    submenu?.click();
   }
   for (const card of app.querySelectorAll('.clue')) {
     if (card.classList.contains('cinematic-card')) continue;
@@ -246,7 +371,6 @@ function update() {
     holder.append(cover);
   }
 }
-let previousRoom = 0;
 const reschedule = () => {
   if (!scheduled) {
     scheduled = true;
@@ -276,7 +400,7 @@ app.addEventListener('click', event => {
   const roomButton = event.target.closest('.roomgallery button');
   if (roomButton) {
     const index = [...roomButton.parentElement.children].indexOf(roomButton);
-    sound.cue('door', Math.max(-1, Math.min(1, (index - activeRoom) / 3)));
+    sound.cue('door', Math.max(-1, Math.min(1, (index - (playerState().room ?? 0)) / 3)));
   }
   if (event.target.closest('.suspects button')) sound.cue('step');
   const pageButton = event.target.closest('.page-controls button');

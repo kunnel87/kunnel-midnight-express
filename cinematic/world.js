@@ -4,19 +4,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import gsap from 'gsap';
-import { diningRoom, diningTables } from './dining-layout.js';
+import { diningRoom, wagonCenter, wagonSpacing } from './dining-layout.js';
 
 export const qualitySettings = {
-  low: { density: .85, shadows: 0, trees: 34, smoke: 12, fps: 30 },
-  medium: { density: 1.15, shadows: 512, trees: 64, smoke: 22, fps: 45 },
-  high: { density: 1.5, shadows: 1024, trees: 94, smoke: 32, fps: 60 },
-  ultra: { density: 2, shadows: 1536, trees: 124, smoke: 46, fps: 60 }
+  low: { density: .85, pixels: 780000, shadows: 0, trees: 34, smoke: 12, fps: 30 },
+  medium: { density: 1.15, pixels: 1350000, shadows: 512, trees: 64, smoke: 22, fps: 45 },
+  high: { density: 1.5, pixels: 2450000, shadows: 1024, trees: 94, smoke: 32, fps: 60 },
+  ultra: { density: 2, pixels: 4200000, shadows: 1536, trees: 124, smoke: 46, fps: 60 }
 };
 
 const asset = name => new URL('./assets/' + name + '.glb', import.meta.url).href;
-const dynamic = /^(wheel|roof|exterior|door-|character-|dining-interior-side)/;
+const dynamic = /^(wheel|roof|exterior|door-|character-|dining-interior-side|dining-object-|cutaway-roof)/;
 const night = 0x101b2c;
 const dummy = new T.Object3D();
+const diningObjectNames = { lamp: 'Tischlampe', glass: 'Kristallglas', menu: 'Speisekarte' };
+const diningObjectKind = object => object.name.match(/^dining-object-(lamp|glass|menu)/)?.[1];
 
 function batch(group, colliders = true) {
   group.updateMatrixWorld(true);
@@ -30,18 +32,21 @@ function batch(group, colliders = true) {
       }
       if (!child.isMesh) { visit(child); continue; }
       const geometry = child.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, child.matrixWorld));
-      if (!byMaterial.has(child.material)) byMaterial.set(child.material, []);
-      byMaterial.get(child.material).push(geometry);
+      if (!byMaterial.has(child.material)) byMaterial.set(child.material, [[], []]);
+      byMaterial.get(child.material)[geometry.index ? 1 : 0].push(geometry);
       child.removeFromParent();
     }
   }
   visit(group);
-  for (const [material, geometries] of byMaterial) {
-    const merged = new T.Mesh(mergeGeometries(geometries), material);
-    merged.castShadow = colliders && !material.emissive?.getHex();
-    merged.receiveShadow = colliders;
-    group.add(merged);
-    geometries.forEach(geometry => geometry.dispose());
+  for (const [material, partitions] of byMaterial) {
+    for (const geometries of partitions) {
+      if (!geometries.length) continue;
+      const merged = new T.Mesh(mergeGeometries(geometries), material);
+      merged.castShadow = colliders && !material.transparent && !material.emissive?.getHex();
+      merged.receiveShadow = colliders && !material.transparent;
+      group.add(merged);
+      geometries.forEach(geometry => geometry.dispose());
+    }
   }
 }
 
@@ -75,11 +80,79 @@ function surfaceTexture(name) {
   return texture;
 }
 
+function runnerTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#601f29';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#d6a461';
+  for (const margin of [5, 10, 16]) ctx.strokeRect(margin, margin, canvas.width - 2 * margin, canvas.height - 2 * margin);
+  for (let x = 28; x < canvas.width; x += 53) {
+    ctx.save();
+    ctx.translate(x, 56);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = '#d49e67';
+    ctx.strokeRect(-15, -15, 30, 30);
+    ctx.strokeRect(-11, -11, 22, 22);
+    ctx.restore();
+    for (const y of [26, 86]) {
+      ctx.fillStyle = '#b87551'; ctx.fillRect(x - 1, y - 1, 3, 3);
+    }
+  }
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const random = seeded(1936);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const grain = Math.round((random() - .5) * 17);
+    for (let c = 0; c < 3; c++) pixels.data[i + c] += grain;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+function winterGround() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#273234';
+  ctx.fillRect(0, 0, 192, 192);
+  const random = seeded(2311);
+  const levels = [9, 23, 47].map(size =>
+    Array.from({ length: size }, () => Array.from({ length: size }, random)));
+  function noise(x, y, values) {
+    const size = values.length;
+    const px = x * size / 192, py = y * size / 192;
+    const ix = Math.floor(px), iy = Math.floor(py);
+    const sx = px - ix, sy = py - iy;
+    const tx = sx * sx * (3 - 2 * sx), ty = sy * sy * (3 - 2 * sy);
+    return T.MathUtils.lerp(T.MathUtils.lerp(values[iy][ix], values[iy][(ix + 1) % size], tx),
+      T.MathUtils.lerp(values[(iy + 1) % size][ix], values[(iy + 1) % size][(ix + 1) % size], tx), ty);
+  }
+  const pixels = ctx.createImageData(192, 192);
+  for (let y = 0; y < 192; y++) for (let x = 0; x < 192; x++) {
+    const drift = noise(x, y, levels[0]) * .60 + noise(x, y, levels[1]) * .27 + noise(x, y, levels[2]) * .13;
+    const cover = T.MathUtils.smoothstep(drift, .44, .66);
+    const grain = (random() - .5) * 28;
+    const light = 31 + cover * 114 + grain;
+    pixels.data.set([light * .81, light * .93, light * 1.08, 255], (y * 192 + x) * 4);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(28, 8);
+  return map;
+}
+
 function terrain(scene) {
   const size = 140;
   const landscape = new T.Group();
   scene.add(landscape);
-  const ground = new T.Mesh(new T.PlaneGeometry(460, 110), new T.MeshStandardMaterial({ color: 0x263531, roughness: .99 }));
+  const ground = new T.Mesh(new T.PlaneGeometry(460, 110), new T.MeshStandardMaterial({ color: 0x9ca9bb, map: winterGround(), roughness: .99 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   landscape.add(ground);
@@ -105,8 +178,21 @@ function terrain(scene) {
     sleepers.setMatrixAt(i, dummy.matrix);
   }
   const random = seeded(1936);
-  const trees = new T.InstancedMesh(new T.ConeGeometry(1, 1, 7), new T.MeshStandardMaterial({
-    color: 0x263c3a, roughness: .93
+  const treeShape = [[.025,-.5],[.025,-.26],[.72,-.26],[.53,-.20],[.34,-.03],[.56,-.075],
+    [.34,.12],[.42,.09],[.20,.26],[.24,.23],[0,.5]].map(pair => new T.Vector2(...pair));
+  const pine = new T.LatheGeometry(treeShape, 7);
+  const vertices = pine.attributes.position;
+  const colors = new Float32Array(vertices.count * 3);
+  const foliage = new T.Color(0x263937);
+  const snow = new T.Color(0x71819b);
+  for (let i = 0; i < vertices.count; i++) {
+    const height = vertices.getY(i);
+    const color = vertices.getZ(i) > 0 && height > -.23 ? snow : foliage;
+    colors.set(color.toArray(), i * 3);
+  }
+  pine.setAttribute('color', new T.BufferAttribute(colors, 3));
+  const trees = new T.InstancedMesh(pine, new T.MeshStandardMaterial({
+    vertexColors: true, roughness: .95
   }), 124);
   landscape.add(trees);
   const treeData = Array.from({ length: 124 }, (_, i) => ({
@@ -185,10 +271,13 @@ function terrain(scene) {
 }
 
 export class TrainWorld {
-  constructor(canvas, { onRoom, onCharacter, onQuality }) {
+  constructor(canvas, { onRoom, onCharacter, onQuality, onObject }) {
+    // A slow frame should advance the cinematic to real elapsed time.
+    gsap.ticker.lagSmoothing(0);
     this.canvas = canvas;
     this.onRoom = onRoom;
     this.onCharacter = onCharacter;
+    this.onObject = onObject;
     this.onQuality = onQuality;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.scene = new T.Scene();
@@ -222,6 +311,15 @@ export class TrainWorld {
     });
     this.train = new T.Group();
     this.scene.add(this.train);
+    this.walkways = new T.Group();
+    this.train.add(this.walkways);
+    const gangwayMaterial = new T.MeshStandardMaterial({ color: 0x263336, metalness: .6, roughness: .48 });
+    const deck = new T.BoxGeometry(.78, .09, 1.13);
+    for (let i = 0; i < 4; i++) {
+      const connection = new T.Mesh(deck, gangwayMaterial);
+      connection.position.set(wagonCenter(i) - wagonSpacing / 2, .79, .44);
+      this.walkways.add(connection);
+    }
     this.ambient = new T.HemisphereLight(0x9daff3, 0x43332a, 1.48);
     this.scene.add(this.ambient);
     this.key = new T.DirectionalLight(0x9ec3ff, 2.15);
@@ -236,8 +334,17 @@ export class TrainWorld {
     this.interior = new T.PointLight(0xffb16a, 29, 11, 1.5);
     this.interior.position.set(0, 4.4, 2.5);
     this.scene.add(this.interior);
+    this.diningLights = [-2.9, 0, 2.9].map(offset => {
+      const fixture = new T.PointLight(0xffbf78, 4.7, 5, 1.8);
+      fixture.position.set(wagonCenter(diningRoom) + offset, 2.91, -.13);
+      fixture.visible = false;
+      this.scene.add(fixture);
+      return fixture;
+    });
     this.landscape = terrain(this.scene);
     this.loader = new GLTFLoader();
+    this.woodMaps = undefined;
+    this.runner = runnerTexture();
     this.surfaces = new Map(['wood', 'leather', 'velvet', 'carpet'].map(name => [name, surfaceTexture(name)]));
     this.rooms = [];
     this.wheels = [];
@@ -262,23 +369,48 @@ export class TrainWorld {
     canvas.addEventListener('webglcontextrestored', () => this.resize());
   }
 
+  loadDiningMaterials() {
+    this.woodMaps ||= Promise.allSettled(['color', 'normal', 'rough'].map(async channel => {
+      const url = new URL('./assets/materials/wood-' + channel + '.webp', import.meta.url).href;
+      const texture = await new T.TextureLoader().loadAsync(url);
+      texture.flipY = false;
+      texture.anisotropy = 4;
+      if (channel === 'color') texture.colorSpace = T.SRGBColorSpace;
+      return texture;
+    })).then(results => results.map(result => result.value || null));
+    return this.woodMaps;
+  }
+
   async loadRoom(id) {
     const { scene } = await this.loader.loadAsync(asset('wagon-' + id));
     const room = scene.children[0];
-    room.position.x = -id * 9.8;
+    const wood = await this.loadDiningMaterials();
+    room.position.x = wagonCenter(id);
     room.userData.room = id;
     room.traverse(child => {
-      const texture = this.surfaces.get(child.material?.name);
-      if (texture) child.material.map = texture;
+      const material = child.material;
+      if (!material) return;
+      const texture = this.surfaces.get(material.name);
+      if (texture) material.map = texture;
+      if (material.name === 'wood' && wood[0]) {
+        material.color.setHex(0xd18c73);
+        material.map = wood[0];
+        material.normalMap = wood[1] || null;
+        material.normalScale.set(.27, .27);
+        material.roughnessMap = wood[2] || null;
+        material.roughness = .67;
+      }
+      if (material.name === 'diningVelvet' || material.name === 'linen') material.map = this.surfaces.get('velvet');
+      if (material.name === 'carpet') {
+        material.color.setHex(0xffdcc2);
+        material.map = this.runner;
+      }
+      if (material.transparent) material.depthWrite = false;
     });
     batch(room);
     this.train.add(room);
     this.registerMovingParts(room);
     this.rooms[id] = room;
-    if (id === diningRoom) {
-      this.diningVisitors = new T.Group();
-      room.add(this.diningVisitors);
-    }
     this.updateCutaway();
     return room;
   }
@@ -286,27 +418,6 @@ export class TrainWorld {
   async loadAvatars() {
     const { scene } = await this.loader.loadAsync(asset('avatars'));
     this.avatarModels = Array.from({ length: 5 }, (_, id) => scene.getObjectByName('character-' + id));
-  }
-
-  showDiningVisitors(avatars) {
-    if (!this.diningVisitors || !this.avatarModels) return;
-    this.diningVisitors.clear();
-    this.visitorRigs = [];
-    avatars.slice(0, 4).forEach((id, index) => {
-      const model = this.avatarModels[id]?.clone();
-      if (!model) return;
-      model.position.set(diningTables[index] - .58, .62, -.82);
-      model.rotation.y = Math.PI / 2;
-      let head, arm;
-      model.traverse(part => {
-        if (part.name.startsWith('head')) head = part;
-        if (part.name.startsWith('arm-right')) arm = part;
-        if (part.name.startsWith('leg-')) part.rotation.x = -1.02;
-        if (part.name.startsWith('arm-')) part.rotation.x = -.52;
-      });
-      this.diningVisitors.add(model);
-      if (head && arm) this.visitorRigs.push({ head, arm, index });
-    });
   }
 
   async loadLocomotive() {
@@ -333,20 +444,25 @@ export class TrainWorld {
     this.canvas.addEventListener('pointerdown', event => { press = [event.clientX, event.clientY]; });
     this.canvas.addEventListener('pointercancel', () => { press = undefined; });
     this.canvas.addEventListener('pointerup', event => {
-      if (!press || Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 7 || this.menu || this.walkMode) return;
+      if (!press || Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 7 || this.menu || this.presenting) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
       this.ray.setFromCamera(this.pointer, this.isometric ? this.overviewCamera : this.camera);
       const hits = this.ray.intersectObject(this.train, true);
       for (const { object } of hits) {
+        if (this.hiddenAncestor(object)) continue;
         let node = object;
         let character;
-        let hidden = false;
+        let objectName;
+        let model;
         while (node && node !== this.train) {
-          if (!node.visible) hidden = true;
           if (node.name.startsWith('character-')) character = Number(node.name.slice(10));
-          if (node.userData.room !== undefined && !hidden) {
-            if (character !== undefined && this.room === node.userData.room) this.onCharacter(character);
+          const kind = diningObjectKind(node);
+          if (kind) { objectName = diningObjectNames[kind]; model = node; }
+          if (node.userData.room !== undefined) {
+            const selected = this.room === node.userData.room;
+            if (selected && objectName) this.onObject?.(objectName, model);
+            else if (selected && character !== undefined) this.onCharacter(character);
             else this.onRoom(node.userData.room);
             return;
           }
@@ -356,10 +472,30 @@ export class TrainWorld {
     });
   }
 
+  nearbyDiningObjects() {
+    const found = new Map();
+    const position = new T.Vector3();
+    this.rooms[diningRoom]?.traverse(item => {
+      const kind = diningObjectKind(item);
+      if (!kind || this.hiddenAncestor(item)) return;
+      const distance = item.getWorldPosition(position).distanceTo(this.camera.position);
+      if (distance < (found.get(kind)?.distance ?? Infinity)) {
+        found.set(kind, { item, distance });
+      }
+    });
+    return [...found].map(([kind, { item }]) => [diningObjectNames[kind], item]);
+  }
+
+  hiddenAncestor(node) {
+    for (let item = node; item && item !== this.train; item = item.parent) if (!item.visible) return true;
+    return false;
+  }
+
   quality(name) {
     this.settings = qualitySettings[name] || qualitySettings.medium;
     this.scale = 1;
     this.frameTimes = [];
+    this.updateDiningLights();
     this.renderer.shadowMap.enabled = Boolean(this.settings.shadows);
     this.key.castShadow = Boolean(this.settings.shadows);
     this.key.shadow.map?.dispose();
@@ -374,7 +510,8 @@ export class TrainWorld {
     if (!width || !height || !this.settings) return;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.settings.density) * this.scale);
+    const budget = Math.sqrt(this.settings.pixels / (width * height));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.settings.density, budget) * this.scale);
     this.renderer.setSize(width, height, false);
   }
 
@@ -382,41 +519,61 @@ export class TrainWorld {
     if (!force && menu === this.menu && (menu || this.room === room)) return;
     this.menu = menu;
     this.room = room;
+    this.cutawayRoom = room;
     this.autoCamera = menu;
     this.updateCutaway();
-    const x = menu ? 4 : -room * 9.8;
+    const x = menu ? 4 : wagonCenter(room);
     this.cameraFlight?.kill();
-    const goal = menu ? [14, 5.2, 12] : this.isometric ? [x + 8.2, 9.85, 8.2] : [x + 5.1, 5.8, 7.9];
+    const goal = menu ? [14, 5.2, 12] : this.isometric ? [x - 8.2, 9.85, 8.2] : [x + 5.1, 5.8, 7.9];
     const duration = this.reduced.matches || immediate ? 0 : .9;
     this.cameraFlight = gsap.timeline()
       .to(this.camera.position, { x: goal[0], y: goal[1], z: goal[2], duration, ease: 'power2.inOut' })
       .to(this.controls.target, { x, y: 1.65, z: 0, duration, ease: 'power2.inOut' }, 0);
   }
 
+  followShot(x, height, distance) {
+    this.camera.position.set(x - distance * .84, height, distance);
+    this.controls.target.set(x, 1.5, 0);
+    this.camera.lookAt(this.controls.target);
+    this.key.position.x = x + 5;
+    this.key.target.position.x = x;
+    this.interior.position.x = x;
+  }
+
+  setCutaway(room) {
+    if (this.cutawayRoom === room) return;
+    this.cutawayRoom = room;
+    this.updateCutaway();
+  }
+
+  updateDiningLights() {
+    this.diningLights.forEach((light, index) => {
+      light.visible = Boolean(!this.menu && this.cutawayRoom === diningRoom && (this.settings.shadows || index === 1));
+    });
+  }
+
   updateCutaway() {
+    this.walkways.visible = !this.menu;
     this.rooms.forEach((wagon, i) => {
-      const cutaway = !this.menu && i === this.room;
-      const inside = Boolean(this.walkMode && i === diningRoom);
-      if (i === diningRoom && this.diningVisitors) this.diningVisitors.visible = inside;
+      const cutaway = !this.menu && i === this.cutawayRoom;
       wagon.traverse(child => {
-        if (child.name === 'roof') child.visible = inside || !cutaway;
-        if (child.name === 'exterior') child.visible = !cutaway;
-        if (child.name === 'dining-interior-side') child.visible = inside;
-        if (i === diningRoom && child.name.startsWith('character-') && child.parent === wagon) child.visible = !inside;
+        if (child.name === 'roof' || child.name === 'exterior') child.visible = !cutaway;
+        if (child.name === 'cutaway-roof') child.visible = cutaway;
+        if (child.name === 'dining-interior-side') child.visible = false;
         if (child.name.startsWith('door-')) {
           gsap.killTweensOf(child.rotation);
-          gsap.to(child.rotation, { y: cutaway ? (child.name === 'door-left' ? -.92 : .92) : 0,
-            duration: this.reduced.matches ? 0 : .66, ease: 'power2.inOut' });
+          const open = cutaway || (!this.menu && this.presenting && Math.abs(i - this.cutawayRoom) <= 1);
+          gsap.to(child.rotation, { y: open ? (child.name === 'door-left' ? -.92 : .92) : 0,
+            duration: this.reduced.matches ? 0 : .54, ease: 'power2.inOut' });
         }
       });
     });
-    const center = this.menu ? 4 : -this.room * 9.8;
+    const center = this.menu ? 4 : wagonCenter(this.cutawayRoom);
     this.key.position.x = center + 5;
     this.key.target.position.x = center;
-    this.interior.position.x = center;
-    this.interior.intensity = this.menu ? 9 : this.walkMode ? 22 : 32;
-    this.interior.position.y = this.walkMode ? 3.04 : 4.4;
-    this.interior.position.z = this.walkMode ? .25 : 2.5;
+    this.interior.position.set(center, 4.4, 2.5);
+    this.interior.intensity = this.menu ? 9 : 27;
+    this.updateDiningLights();
   }
 
   frame(timestamp) {
@@ -441,17 +598,12 @@ export class TrainWorld {
     if (this.autoCamera && this.menu && !reduced && !this.cameraFlight?.isActive()) {
       this.camera.position.set(11 + Math.sin(now * .23) * 4.2, 4.7 + Math.sin(now * .19) * 1.05, 11 + Math.cos(now * .23) * 2.0);
     }
-    if (this.walkMode) {
-      this.walkController?.step(Math.min(elapsed / 1000, .05), now);
-      if (!reduced) for (const { head, arm, index } of this.visitorRigs || []) {
-        head.rotation.y = Math.sin(now * .85 + index * 1.4) * .27;
-        arm.rotation.x = -.52 + Math.sin(now * 1.3 + index * 2.1) * .13;
-      }
-    }
-    else this.controls.update();
-    if (this.isometric && !this.walkMode) {
+    if (!this.presenting) this.controls.update();
+    if (this.isometric) {
       const camera = this.overviewCamera;
-      const halfHeight = this.camera.position.distanceTo(this.controls.target) * .38;
+      const aspect = this.camera.aspect;
+      const zoom = this.presenting ? .36 : Math.min(.60, .34 / Math.sqrt(Math.min(1, aspect)));
+      const halfHeight = this.camera.position.distanceTo(this.controls.target) * zoom;
       camera.left = -halfHeight * this.camera.aspect;
       camera.right = -camera.left;
       camera.top = halfHeight;

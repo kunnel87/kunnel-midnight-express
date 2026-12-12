@@ -148,7 +148,17 @@ const MidnightOnline = (() => {
       if (!request) continue;
       if (room.private[uid]) {
         const error = apply(room, uid, request, rules);
-        room.private[uid].receipt = { id: request.id, message: error || '' };
+        const receipt = { id: request.id, message: error || '' };
+        const actor = room.public.order.indexOf(uid);
+        const type = request.type === 'clockAnswer' ? 'clock' : request.type;
+        const startsClock = type === 'investigate' && !!room.private[uid].challenge;
+        if (!error && !startsClock && ['investigate', 'neighbor', 'trade', 'clock'].includes(type) && request.type !== 'clock') {
+          receipt.visual = { type, actor, room: room.private[uid].room };
+          const source = room.private[uid].evidence?.sources?.[0];
+          if (type === 'trade' || type === 'neighbor') receipt.visual.partner = (actor + 1) % room.public.order.length;
+          else if (Number.isInteger(source)) receipt.visual.partner = source;
+        }
+        room.private[uid].receipt = receipt;
       }
       delete requests[uid];
     }

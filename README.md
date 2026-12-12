@@ -52,3 +52,7 @@ Längere Kartenlisten, Notizen und die Fallauflösung haben Seitentasten.
 [Bedienung, Build und offene 3D-Assets](cinematic/README.md).
 
 [Immersive-Prototyp: Speisewagen, Steuerung und Firebase-Figurenwahl](cinematic/IMMERSIVE.md).
+
+[Fullscreen Edition v2.2: Bedienung, Quellen und Asset-Stand](cinematic/FULLSCREEN.md).
+
+[Isometric 3D Edition: Bedienung, Waggons und Asset-Quellen](cinematic/ISOMETRIC.md).

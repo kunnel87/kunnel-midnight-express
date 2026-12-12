@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { avatarSkin, avatarClothes, diningTables } from '../dining-layout.js';
+import { avatarSkin, avatarClothes } from '../dining-layout.js';
+import { furnishCoach } from './dining-art.js';
 
 // GLTFExporter uses FileReader in browsers. Node exposes the same Blob API.
 globalThis.FileReader = class {
@@ -22,6 +23,18 @@ const mats = {
   light: new T.MeshStandardMaterial({ color: 0xffc777, emissive: 0xffa141, emissiveIntensity: 1.65 }),
   moon: new T.MeshStandardMaterial({ color: 0x83aeb8, emissive: 0x34506b, emissiveIntensity: .65 })
 };
+Object.assign(mats, {
+  diningVelvet: new T.MeshPhysicalMaterial({
+    color: 0x67192e, roughness: .8, sheen: .95, sheenColor: new T.Color(0xba5167), sheenRoughness: .64,
+    side: T.DoubleSide
+  }),
+  linen: material(0xf3dbbb, .84),
+  exteriorNavy: material(0x102334, .29, .59),
+  bottleGreen: material(0x365335, .22, .12),
+  bottleBrown: material(0x6a371d, .24, .12),
+  windowGlass: new T.MeshStandardMaterial({ color: 0x9dbede, opacity: .14, transparent: true, roughness: .13, side: T.DoubleSide, depthWrite: false }),
+  crystal: new T.MeshPhysicalMaterial({ color: 0xafcbd3, opacity: .47, transparent: true, roughness: .19, side: T.DoubleSide })
+});
 for (const [name, surface] of Object.entries(mats)) surface.name = name;
 function material(color, roughness, metalness = 0) {
   return new T.MeshStandardMaterial({ color, roughness, metalness });
@@ -59,7 +72,7 @@ function wheels(parent, positions) {
   }));
 }
 
-function wall(parent, side, near) {
+function wall(parent, side, near, dining = false) {
   const layer = near ? group(parent, 'exterior') : parent;
   const z = side * 1.48;
   box(layer, near ? 'dark' : 'wood', 0, 1.27, z, 9.1, 1.05, .13);
@@ -72,7 +85,7 @@ function wall(parent, side, near) {
     for (const offset of [-.49, .49]) box(layer, 'gold', x + offset, 2.36, z, .046, 1.05, .18);
     if (near) box(layer, 'light', x, 2.35, z, .86, .98, .055);
     else {
-      [-.48, .48].forEach(offset => box(layer, 'velvet', x + offset, 2.35, z + .14, .14, 1.02, .10));
+      if (!dining) [-.48, .48].forEach(offset => box(layer, 'velvet', x + offset, 2.35, z + .14, .14, 1.02, .10));
       box(layer, 'wood', x, 1.45, z + .09, .84, .33, .064);
       box(layer, 'gold', x, 1.62, z + .12, .76, .016, .025);
     }
@@ -84,51 +97,6 @@ function fixture(parent, x, z) {
   cylinder(parent, 'gold', x, 2.74, z, .052, .39);
   orb(parent, 'light', x, 2.55, z, .14, .09, .14);
   cylinder(parent, 'gold', x, 2.64, z, .19, .035);
-}
-
-function seat(parent, x, z, direction, fabric = 'leather') {
-  const chair = group(parent, 'seat', x, 0, z);
-  chair.rotation.y = direction;
-  box(chair, 'wood', 0, 1.02, 0, .58, .48, .55);
-  box(chair, fabric, 0, 1.29, 0, .65, .12, .60);
-  box(chair, fabric, 0, 1.52, -.29, .65, .5, .14).rotation.x = -.09;
-  for (const side of [-1, 1]) box(chair, 'gold', side * .33, 1.45, -.04, .055, .055, .47);
-}
-
-function table(parent, x, z, dining = false) {
-  const height = dining ? 1.48 : 1.18;
-  cylinder(parent, 'gold', x, (height + .75) / 2, z, .07, height - .75);
-  cylinder(parent, dining ? 'cream' : 'wood', x, height, z, .49, .065);
-  cylinder(parent, 'gold', x, height - .04, z, .49, .024);
-  if (dining) {
-    [-.24, .24].forEach(offset => {
-      cylinder(parent, 'cream', x, height + .045, z + offset, .141, .019);
-      cylinder(parent, 'glass', x + .21, height + .11, z + offset, .055, .14);
-    });
-  } else {
-    box(parent, 'paper', x + .1, height + .048, z + .14, .22, .025, .14).rotation.y = .3;
-  }
-  orb(parent, 'light', x, height + .20, z, .077, .105, .077);
-  cylinder(parent, 'gold', x, height + .125, z, .035, .21);
-}
-
-function caseBox(parent, x, y, z, mat = 'wood') {
-  box(parent, mat, x, y, z, .58, .34, .35);
-  [-.17, .17].forEach(dx => box(parent, 'gold', x + dx, y, z + .18, .035, .32, .028));
-  box(parent, 'gold', x, y + .17, z, .15, .043, .085);
-}
-
-function shelves(parent, x, z) {
-  box(parent, 'wood', x, 1.93, z - .15, .85, 2.15, .26);
-  for (let row = 0; row < 4; row++) {
-    const y = 1.27 + .42 * row;
-    box(parent, 'gold', x, y - .12, z + .08, .93, .034, .13);
-    for (let i = 0; i < 6; i++) {
-      const dx = (i - 2.5) * .125;
-      box(parent, ['leather', 'velvet', 'grain', 'cream'][((row * 2 + i) % 4)], x + dx, y, z + .08, .108, .22 + (i % 3) * .045, .18);
-      box(parent, 'gold', x + dx, y + .07, z + .178, .075, .017, .011);
-    }
-  }
 }
 
 function passenger(parent, id, x, z) {
@@ -163,21 +131,54 @@ function passenger(parent, id, x, z) {
   if (id === 1 || id === 3) cylinder(body, clothes, 0, .73, 0, .19, .43);
 }
 
+function cutawayRoof(parent) {
+  const shape = new T.Shape();
+  const profile = [[-1.54, 3.37], [-1.34, 3.51], [-.91, 3.64], [-.36, 3.69],
+    [-.36, 3.63], [-.89, 3.58], [-1.32, 3.45], [-1.54, 3.30]];
+  shape.moveTo(...profile[0]);
+  for (const point of profile.slice(1)) shape.lineTo(...point);
+  shape.closePath();
+  const geometry = new T.ExtrudeGeometry(shape, { depth: 9.36, bevelEnabled: false });
+  geometry.rotateY(-Math.PI / 2);
+  geometry.translate(4.68, 0, 0);
+  const canopy = group(parent, 'cutaway-roof');
+  canopy.visible = false;
+  mesh(canopy, geometry, 'steel', 0, 0, 0, 1, 1, 1);
+  // Retain the coach's chassis silhouette and end caps in cutaway mode.
+  box(canopy, 'exteriorNavy', 0, 1.016, 1.49, 9.18, .44, .145);
+  box(canopy, 'gold', 0, 1.241, 1.57, 9.14, .035, .052);
+  box(canopy, 'gold', 0, .84, 1.57, 9.11, .025, .04);
+  const endProfile = new T.Shape();
+  endProfile.moveTo(-1.54, 3.32);
+  endProfile.quadraticCurveTo(-.78, 3.76, 0, 3.69);
+  endProfile.quadraticCurveTo(.83, 3.76, 1.54, 3.32);
+  endProfile.lineTo(1.54, 3.39);
+  endProfile.quadraticCurveTo(.85, 3.84, 0, 3.77);
+  endProfile.quadraticCurveTo(-.83, 3.84, -1.54, 3.39);
+  endProfile.closePath();
+  const cap = new T.ExtrudeGeometry(endProfile, { depth: .97, bevelEnabled: false, curveSegments: 10 });
+  cap.rotateY(-Math.PI / 2);
+  for (const x of [-3.72, 4.69]) mesh(canopy, cap, 'steel', x, 0, 0, 1, 1, 1);
+  box(canopy, 'gold', 0, 3.646, -.365, 9.35, .038, .034);
+  for (let x = -4.43; x < 4.5; x += 1.13) box(canopy, 'dark', x, 3.56, -.96, .031, .035, .91);
+}
+
 function wagon(id) {
   const root = group(null, 'wagon-' + id);
   box(root, 'steel', 0, .63, 0, 9.36, .25, 2.95);
   box(root, 'wood', 0, .77, 0, 9.14, .15, 2.96);
-  box(root, 'carpet', 0, .858, .24, 8.86, .023, .98);
-  [-.25, .73].forEach(z => box(root, 'gold', 0, .873, z, 8.75, .012, .027));
+  const carpetCenter = id === 1 ? 0 : .24;
+  box(root, 'carpet', 0, .858, carpetCenter, 8.86, .023, .90);
+  [-.445, .445].forEach(z => box(root, 'gold', 0, .873, z + carpetCenter, 8.75, .012, .027));
   for (let i = -16; i <= 16; i++) box(root, 'grain', i * .267, .848, 0, .014, .012, 2.94);
   wall(root, 1, true);
-  wall(root, -1, false);
-  if (id === 1) {
-    const entranceSide = group(root, 'dining-interior-side');
-    entranceSide.visible = false;
-    const mirroredWall = group(entranceSide, 'window-wall');
-    wall(mirroredWall, -1, false);
-    mirroredWall.rotation.y = Math.PI;
+  wall(root, -1, false, true);
+  const entranceSide = group(root, 'dining-interior-side');
+  entranceSide.visible = false;
+  const mirroredWall = group(entranceSide, 'window-wall');
+  wall(mirroredWall, -1, false, true);
+  mirroredWall.rotation.y = Math.PI;
+  {
     const fittings = group(root, 'dining-fittings');
     for (const z of [-1.32, 1.32]) {
       box(fittings, 'wood', 0, .94, z, 8.86, .15, .12);
@@ -197,6 +198,7 @@ function wagon(id) {
       cylinder(fittings, 'gold', x, 2.92, .13, .17, .03);
     }
   }
+  cutawayRoof(root);
   const roof = group(root, 'roof');
   box(roof, 'dark', 0, 3.41, 0, 9.4, .19, 3.12);
   box(roof, 'steel', 0, 3.54, 0, 9.22, .12, 2.74);
@@ -210,45 +212,7 @@ function wagon(id) {
   }
   wheels(root, [-3.45, -2.47, 2.47, 3.45]);
   for (const x of [-3.7, -1.85, 0, 1.85, 3.7]) fixture(root, x, -.87);
-  switch (id) {
-    case 0:
-      [-2.7, -.1, 2.55].forEach(x => {
-        seat(root, x - .64, -.83, Math.PI / 2);
-        seat(root, x + .64, -.83, -Math.PI / 2, 'velvet');
-        table(root, x, -.83);
-      });
-      break;
-    case 1:
-      diningTables.forEach(x => {
-        table(root, x, -.82, true);
-        seat(root, x - .58, -.82, Math.PI / 2, 'velvet');
-        seat(root, x + .58, -.82, -Math.PI / 2, 'velvet');
-      });
-      break;
-    case 2:
-      [-2.8, .15, 3].forEach(x => {
-        box(root, 'wood', x, 1.05, -.91, 2.0, .41, .86);
-        box(root, 'cream', x, 1.35, -.91, 1.84, .16, .78);
-        box(root, 'velvet', x + .24, 1.45, -.91, 1.34, .06, .81);
-        orb(root, 'cream', x - .7, 1.48, -.91, .21, .075, .29);
-        box(root, 'wood', x + 1.1, 1.96, -1.04, .1, 2.18, .73);
-      });
-      break;
-    case 3:
-      [-3.35, -1.62, .15, 1.87, 3.55].forEach((x, i) => {
-        box(root, 'wood', x, 1.16, -.92, 1.18, .55, .83);
-        caseBox(root, x, 1.61, -.9, i % 2 ? 'leather' : 'velvet');
-        caseBox(root, x + .2, 1.96, -.95, 'grain');
-        for (const offset of [-.44, .44]) box(root, 'gold', x + offset, 1.15, -.5, .047, .52, .03);
-      });
-      break;
-    case 4:
-      [-3.8, -2.8, -1.8, 1.7, 2.7, 3.7].forEach(x => shelves(root, x, -1.2));
-      seat(root, -.89, -.80, Math.PI / 2, 'velvet');
-      seat(root, .85, -.80, -Math.PI / 2);
-      table(root, 0, -.76);
-      break;
-  }
+  furnishCoach(root, mats, id);
   passenger(root, id, id === 3 ? 1.1 : 0, .36);
   return root;
 }
