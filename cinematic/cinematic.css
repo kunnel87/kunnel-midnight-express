@@ -128,6 +128,7 @@ body:not(.cinematic-ready) .cinematic-stage { display: none; }
 
 .immersive-route { border: 1px solid #aa895c80; border-left: 3px double #b69867; border-radius: 0 7px 7px 0; }
 .immersive-route strong { letter-spacing: .045em; }
+.wagon-blackout { position: absolute; z-index: 5; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .sequence-controls {
   position: absolute; z-index: 6;
   bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
