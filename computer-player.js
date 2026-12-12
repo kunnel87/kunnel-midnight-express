@@ -15,7 +15,13 @@ const MidnightComputer = (() => {
       costs[category] <= remaining && !visited.includes(category) && counts[category] > 1
     );
     if (difficulty !== 'easy') {
-      legal.sort((a, b) => (counts[b] - 1) / costs[b] - (counts[a] - 1) / costs[a]);
+      const priority = category => {
+        const viable = candidates(categories[category], category, observations);
+        const singles = new Set(observations.filter(card => card[0] === category && viable.includes(card[1]))
+          .map(card => card[1])).size;
+        return (counts[category] - 1 + (difficulty === 'hard' ? singles : 0)) / costs[category];
+      };
+      legal.sort((a, b) => priority(b) - priority(a));
     }
     return legal[0];
   }
@@ -24,5 +30,15 @@ const MidnightComputer = (() => {
     return categories.map((options, category) => shuffle(candidates(options, category, observations))[0] ?? 0);
   }
 
-  return { investigation, accusation };
+  function clockEvidence(sampled, observations, difficulty, shuffle) {
+    const choices = shuffle([...new Set(sampled.map(card => card[1]))]);
+    if (difficulty === 'hard') {
+      const newCopies = choice => sampled.filter(card => card[1] === choice &&
+        !observations.some(known => known[0] === card[0] && known[1] === card[1] && known[2] === card[2])).length;
+      choices.sort((a, b) => newCopies(b) - newCopies(a));
+    }
+    return sampled.filter(card => card[1] === choices[0]);
+  }
+
+  return { investigation, accusation, clockEvidence };
 })();

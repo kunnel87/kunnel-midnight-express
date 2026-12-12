@@ -446,7 +446,7 @@ class OnlineView {
       <div class="roomgallery">${rooms.map((label, i) => button('visit', i, `<img src="room${i}.jpg" alt="">${label}`, true)).join('')}</div>
       <div class="roomactions">
         ${button('investigate', 0, `${actions[room]} (${costs[room]} Zeit)`, game.actions >= costs[room] && !used[room + '-0'])}
-        ${button('neighbor', 0, 'Nachbarn befragen (1 Zeit)', game.actions >= 1 && !used[room + '-1'])}
+        ${button('neighbor', 0, game.hasDepot ? 'Mitspieler und Depot prüfen (1 Zeit)' : 'Nachbarn befragen (1 Zeit)', game.actions >= 1 && !used[room + '-1'])}
         ${button('clock', 0, 'Tatzeit beobachten (2 Zeit)', game.actions >= 2 && !used['4-0'])}
       </div>
       <label class="trade-select"><span class="sr-only">Eigene Karte für den Tausch</span><select id="online-trade-card">${player.hand.map((card, i) =>
@@ -454,6 +454,7 @@ class OnlineView {
       <button id="online-trade" ${disabled(enabled && game.actions >= 2)}>Kartentausch (2 Zeit)</button>
       <p class="evidence">${evidence ? (found.length ? found.map((card, i) => {
         const source = evidence.sources?.[i];
+        if (source === -1) return `Hinweisdepot: ${this.cardText(card)}`;
         return source === undefined ? this.cardText(card) : `Ermittler ${source + 1} zeigt ${this.cardText(card)}`;
       }).join(' · ')
         : evidence.type === 'clock' ? 'Leider falsch erinnert.' : 'Keine Karte gefunden.') : 'Deine Ermittlungsergebnisse erscheinen hier.'}</p>

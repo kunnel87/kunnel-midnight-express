@@ -28,29 +28,29 @@ die in diesem PR lediglich untersucht wurden.
 | Fallauflösung | S. 5. Nach Ankunft in Istanbul geben alle ihre Vermutungen ab. Danach wird die Lösung offengelegt, mit empfohlener Auflösung Kategorie für Kategorie. | Schlussphase in Budapest. Private Anklagen reihum, gemeinsame Lösung nach der letzten Abgabe. |
 | Punkte und Gleichstand | S. 5. Je ein Punkt pro korrekter Kategorie. Bei Gleichstand zählt das Telegramm (+1 richtig, −1 falsch, 0 leer), danach weniger falsche Telegrammeinträge, zuletzt geteilter Sieg. | Je ein Punkt pro korrekter Kategorie. Punktgleiche Ermittler teilen die Platzierung direkt. |
 
-## Eigene Regeloptionen für Solo und zwei Spieler
+## Bestätigte Regeln für Solo und zwei Spieler
 
-Diese Optionen bedürfen der Bestätigung. Sie sind in diesem Branch nicht
-aktiviert.
-
-- **Solo.** Ein Mensch und zwei KI-Ermittler als Standardpartie. Die KI
-  verwendet ausschließlich ihr eigenes Wissen und dieselben Zeitbudgets wie
-  der Mensch. Schwierigkeitsstufen betreffen die Entscheidungsstrategie. Bei
-  Reaktionen verwendet sie dieselbe erlaubte Aktionsauswahl wie ein Mensch.
-- **Zwei Spieler.** Zwei menschliche Ermittler und ein neutrales Hinweisdepot.
-  Startvorschlag mit neun Handkarten pro Person und 27 Depotkarten im
-  bestehenden 45-Karten-Modell. Ein Kunnel-Hinweisschritt mit zwei Nachbarn
-  verwendet je eine Quelle aus der gegnerischen Hand und dem Depot, damit
-  derselbe Gegner nicht zweimal als unabhängige Quelle gilt. Depot und
-  Handkartenzahlen sind vor einer Freigabe auf Spielbarkeit zu testen.
+- **Solo.** Standard sind ein Mensch und zwei KI-Ermittler. Alle erhalten
+  dasselbe Zeitbudget je Etappe. Auf Leicht wählt die KI zufällig unter den
+  sinnvollen Ermittlungen, auf Normal bevorzugt sie Erkenntnisgewinn pro
+  Zeitpunkt, auf Schwer priorisiert sie zusätzlich bestätigbare Paare und
+  neue Uhrkarten. Der Spielablauf zieht Karten wie bei einem Menschen.
+- **Zwei Spieler.** Neue lokale und Online-Partien haben je neun Handkarten
+  und ein verdecktes Depot mit 27 Karten. Für einen Zeitpunkt kann der
+  aktive Spieler im aktuellen Waggon jeweils bis zu eine passende Karte
+  vom anderen Spieler und aus dem Depot ansehen. Allgemeine Ermittlungen
+  und Tatzeitsuche beziehen das Depot in die Stichprobe ein. Karten im
+  Depot verbleiben dort. Der Kartentausch findet zwischen den beiden
+  Spielern statt. Online liegen die Depotkarten im geschützten
+  Gastgeberzweig. Neue Beobachtungen erscheinen nur in der privaten
+  Spieleransicht. Bereits laufende Zweierpartien behalten ihre Verteilung.
 
 ## Änderungen und Tests
 
 - `computer-player.js` plant Ermittlungen und Anklagen mit den Beobachtungen
   des handelnden Ermittlers. Der Spielablauf zieht Karten und verwaltet
   die Hände. Zwei gespeicherte Beobachtungen desselben Exemplars schließen
-  einen Lösungswert nicht aus. Die aktuelle Schwierigkeit und Sitzverteilung
-  bleiben erhalten.
+  einen Lösungswert nicht aus. Die Sitzverteilung für drei bis fünf Spieler bleibt erhalten.
 - Offline und online verwenden dieselbe Prüfung der Uhrantwort. Vor Ablauf
   der Frist oder bei ungültiger Auswahl wird die Aktion abgewiesen.
   Eine gültige falsche Antwort beendet die Aufgabe ohne neue Erkenntnis.
@@ -59,12 +59,12 @@ aktiviert.
 - Der vollständige Fünf-Spieler-Test prüft Züge, Kosten, Anfragen, vertrauliche
   Karten, sechs Abschnitte, Anklagen und Ergebnis. Ergänzende Tests prüfen
   jede aktuelle Waggonkategorie, Uhrantworten und KI-Beobachtungen.
-- `npm --prefix cinematic test` besteht mit 12 Tests. Der Chromium-Test
+- `npm --prefix cinematic test` besteht mit 15 Tests. Der Chromium-Test
   durchlief einen vollständigen Solo-Fall inklusive PWA-Cache und
-  Uhr-Aufgabe nach Neuladen und einen Hotseat-Fall mit 18 Zügen.
-  Der Firebase-Emulator-Test prüfte zwei getrennte Browserprofile über alle
-  sechs Abschnitte, inklusive Zugriffsschutz, Rückkehr zur laufenden
-  Uhr-Aufgabe und gemeinsamem Ergebnis.
+  Uhr-Aufgabe nach Neuladen und einen lokalen Zweierfall mit zwölf Zügen
+  und Geräteübergabe. Der Firebase-Emulator-Test prüfte zwei getrennte
+  Browserprofile über alle sechs Abschnitte, inklusive Zugriffsschutz
+  für Depot und Hände, Rückkehr zur Uhr-Aufgabe und gemeinsamem Ergebnis.
 - Bestehende Grafiken, 3D-Modelle, Musik und Firebase-Regeln werden aus dem
   v2.2-Stand übernommen. Online bleibt der Gastgeber die Vertrauensinstanz.
   Lokale Geräteübergabe schützt die Ansicht, während die Spielstände im

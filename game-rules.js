@@ -8,7 +8,7 @@ const MidnightRules = (() => {
   const isIndex = (value, length = 5) => Number.isInteger(value) && value >= 0 && value < length;
   const nextSeat = (turn, count) => (turn + 1) % count;
 
-  function deal(categories, count, shuffle) {
+  function deal(categories, count, shuffle, { reserve = false } = {}) {
     const solution = categories.map(category => shuffle(category.map((_, option) => option))[0]);
     const deck = [];
     categories.forEach((category, type) => category.forEach((_, option) => {
@@ -16,8 +16,10 @@ const MidnightRules = (() => {
       if (solution[type] !== option) deck.push([type, option, 1]);
     }));
     const hands = Array.from({ length: count }, () => []);
-    shuffle(deck).forEach((card, index) => hands[index % count].push(card));
-    return { solution, hands };
+    const shuffled = shuffle(deck);
+    const depot = reserve && count === 2 ? shuffled.splice(18) : [];
+    shuffled.forEach((card, index) => hands[index % count].push(card));
+    return { solution, hands, depot };
   }
 
   function investigation(type, room, available, used) {
@@ -35,6 +37,13 @@ const MidnightRules = (() => {
   function investigate(others, category, limit, shuffle) {
     const pool = others.flatMap(owner => owner.hand.filter(card => card[0] === category).map(card => ({ card, owner })));
     return shuffle(pool).slice(0, limit);
+  }
+
+  function collectEvidence(others, next, depot, plan, shuffle) {
+    const { category, limit, neighbor } = plan;
+    const reserve = depot?.hand.length ? [depot] : [];
+    if (!neighbor) return investigate([...others, ...reserve], category, limit, shuffle);
+    return [next, ...reserve].flatMap(owner => investigate([owner], category, 1, shuffle));
   }
 
   function clockAnswer(cards, choice, until, now) {
@@ -61,5 +70,5 @@ const MidnightRules = (() => {
 
   const score = (guess, solution) => solution.reduce((points, value, index) =>
     points + Number(guess?.[index] === value), 0);
-  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, clockAnswer, exchange, advance, score };
+  return { costs, limits, clockDisplayTime, budget, isIndex, nextSeat, deal, investigation, investigate, collectEvidence, clockAnswer, exchange, advance, score };
 })();
