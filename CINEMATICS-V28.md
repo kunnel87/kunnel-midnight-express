@@ -19,7 +19,7 @@ Online leitet der Client die Wiedergabe aus bestehenden bestätigten Ereignissen
 | `music.mp3`, `train.mp3`, `test.mp3` | Vorhandene Musik, Zugton und Testdatei. Neue Szenen nutzen kurze im Browser erzeugte Effekte. |
 | `cinematic/assets/*.glb` und Unterordner | Bestehende Waggons, Lok und Figuren. Die Aktionsposen nutzen das vorhandene Rig. |
 
-Die nächtliche Abfahrt aus Paris verwendet den bereitgestellten Clip. Unter `cinematic/assets/video/` liegen zwei stumme H.264-MP4-Varianten mit 1280 × 720 und 854 × 480 Pixeln. Der Clip wird innerhalb der bildschirmfüllenden Szene vollständig gezeigt. Im Hochformat bleiben freie Ränder. Weitere MP4- oder WebM-Clips sind offen. Die Bildfassung steht zusammen mit dem vorhandenen Bundle im Offline-Cache. Künftige Videos sind optionale Dateien und werden erst während der Wiedergabe angefordert. Fehlt ein Clip oder schlägt die Wiedergabe fehl, bleibt das Bild sichtbar.
+Die nächtliche Abfahrt aus Paris verwendet den bereitgestellten Clip. Unter `cinematic/assets/video/` liegen zwei stumme H.264-MP4-Varianten mit 1280 × 720 und 854 × 480 Pixeln. Seit v2.8.1 füllt der Clip die Szene in jeder Ausrichtung. Im Hochformat wird der seitliche Bildbereich abgeschnitten. Weitere MP4- oder WebM-Clips sind offen. Die Bildfassung steht zusammen mit dem vorhandenen Bundle im Offline-Cache. Künftige Videos sind optionale Dateien und werden erst während der Wiedergabe angefordert. Fehlt ein Clip oder schlägt die Wiedergabe fehl, bleibt das Bild sichtbar.
 
 ## Noch benötigte Assets
 
@@ -51,7 +51,7 @@ Aktionsclips mit erkennbaren Personen benötigen Varianten für die tatsächlich
 
 Wenn der Browser den automatischen Start blockiert, bietet die Paris-Szene „Video abspielen“ an. Im verkürzten Modus werden bis zu zwei Sekunden des Clips gezeigt. Die Wiedergabezeit beginnt erst, sobald das Video läuft.
 
-Weitere Clips können im Export `videos` unter ihrem Szenenschlüssel eingetragen werden. Die Abfahrt aus Paris zeigt die Zuordnung für zwei Qualitätsstufen.
+Weitere Clips können im Export `videos` unter ihrem Szenenschlüssel eingetragen werden. Die Abfahrt aus Paris zeigt die Zuordnung für zwei Qualitätsstufen. Optional bestimmt `position` im Video-Eintrag den Bildausschnitt, zum Beispiel `position: "60% center"`. Für Standbilder ist `imagePosition` im Szeneneintrag verfügbar. Beide verwenden standardmäßig `center`.
 
 ## Verifikation
 
