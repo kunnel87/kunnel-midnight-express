@@ -11,6 +11,12 @@ export class SequencePlayer {
     this.art = this.root.firstElementChild;
     this.copy = this.root.querySelector('.action-cinematic-copy');
     this.skip = this.root.querySelector('button');
+    this.retry = document.createElement('button');
+    this.retry.type = 'button';
+    this.retry.className = 'secondary action-cinematic-retry';
+    this.retry.textContent = 'Video abspielen';
+    this.retry.hidden = true;
+    this.root.append(this.retry);
     document.body.append(this.root);
     this.skip.onclick = () => this.stop();
     document.addEventListener('keydown', event => {
@@ -38,24 +44,46 @@ export class SequencePlayer {
     const clip = document.createElement('video');
     const lowPower = matchMedia('(pointer: coarse)').matches || navigator.connection?.saveData;
     const paths = selectSources(videos[scene.key], this.quality(), lowPower, mime => clip.canPlayType(mime));
-    if (!paths.length || this.mode() === 'short') return;
+    if (!paths.length || (this.mode() === 'short' && scene.key !== 'station-1')) return;
+    clip.defaultMuted = true;
     clip.muted = true;
     clip.playsInline = true;
-    clip.preload = 'none';
+    clip.setAttribute('webkit-playsinline', '');
+    clip.preload = 'auto';
     clip.setAttribute('aria-hidden', 'true');
     for (const path of paths) {
       const source = document.createElement('source');
       source.src = path;
       clip.append(source);
     }
-    const show = value => {
-      if (this.video === clip) this.root.classList.toggle('has-clip', value);
+    const playbackTime = this.mode() === 'short' ? 2000 : this.duration(scene, false);
+    clip.onplaying = () => {
+      if (this.video !== clip) return;
+      this.retry.hidden = true;
+      if (!this.root.classList.contains('has-clip') && this.done) this.schedule(playbackTime, true);
+      this.root.classList.add('has-clip');
     };
-    clip.onplaying = () => show(true);
-    clip.onerror = () => show(false);
+    clip.onerror = () => {
+      if (this.video !== clip) return;
+      this.retry.hidden = true;
+      this.root.classList.remove('has-clip');
+    };
+    const start = () => clip.play().catch(error => {
+      if (this.video !== clip || world || error.name !== 'NotAllowedError') return;
+      this.retry.hidden = false;
+      if (this.done) this.schedule(8000);
+    });
     this.root.prepend(clip);
     this.video = clip;
-    clip.play().catch(() => show(false));
+    this.retry.onclick = start;
+    void start();
+  }
+
+  schedule(duration, fade = false) {
+    clearTimeout(this.timer);
+    clearTimeout(this.fadeTimer);
+    this.fadeTimer = fade ? setTimeout(() => this.root.classList.add('is-fading'), duration - 350) : undefined;
+    this.timer = setTimeout(() => this.stop(), duration);
   }
 
   duration(scene, world) {
@@ -72,16 +100,14 @@ export class SequencePlayer {
     this.done = after || (() => {});
     this.focus = document.activeElement;
     this.skip.focus();
-    const duration = this.duration(scene, false);
-    if (this.video) {
-      this.fadeTimer = setTimeout(() => this.root.classList.add('is-fading'), duration - 350);
-    }
-    this.timer = setTimeout(() => this.stop(), duration);
+    this.schedule(this.video ? 6000 : this.duration(scene, false));
     return true;
   }
 
   hide() {
     this.root.hidden = true;
+    this.retry.hidden = true;
+    this.retry.onclick = null;
     this.root.classList.remove('has-clip', 'is-fading');
     if (this.video) {
       this.video.pause();

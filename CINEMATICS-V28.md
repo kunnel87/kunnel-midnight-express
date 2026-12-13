@@ -49,6 +49,8 @@ Für jedes unten genannte Dateikürzel werden vier Dateien unter `cinematic/asse
 
 Aktionsclips mit erkennbaren Personen benötigen Varianten für die tatsächlich beteiligten Figuren. Detailaufnahmen ohne identifizierbare Personen können universell eingesetzt werden. Die Ermittler-Posen nutzen das vorhandene Rig. Individuelle aufgenommene Reaktionen und zusätzliche Figurenanimationen fehlen. Quellen und Lizenzen zukünftiger Medien sind vor der Aufnahme zu dokumentieren.
 
+Wenn der Browser den automatischen Start blockiert, bietet die Paris-Szene „Video abspielen“ an. Im verkürzten Modus werden bis zu zwei Sekunden des Clips gezeigt. Die Wiedergabezeit beginnt erst, sobald das Video läuft.
+
 Weitere Clips können im Export `videos` unter ihrem Szenenschlüssel eingetragen werden. Die Abfahrt aus Paris zeigt die Zuordnung für zwei Qualitätsstufen.
 
 ## Verifikation
