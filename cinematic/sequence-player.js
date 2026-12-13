@@ -35,6 +35,9 @@ export class SequencePlayer {
     this.root.classList.toggle('over-world', world);
     this.root.dataset.sequence = scene.key;
     this.root.dataset.mode = this.mode();
+    const media = videos[scene.key];
+    this.root.style.setProperty('--cinematic-video-position', media?.position ?? 'center');
+    this.root.style.setProperty('--cinematic-image-position', scene.imagePosition ?? 'center');
     this.art.style.backgroundImage = 'url("' + scene.image + '")';
     this.copy.querySelector('strong').textContent = scene.title;
     this.copy.querySelector('p').textContent = scene.subtitle;
@@ -43,7 +46,7 @@ export class SequencePlayer {
     this.audio.cue(scene.cue, 0, this.volume());
     const clip = document.createElement('video');
     const lowPower = matchMedia('(pointer: coarse)').matches || navigator.connection?.saveData;
-    const paths = selectSources(videos[scene.key], this.quality(), lowPower, mime => clip.canPlayType(mime));
+    const paths = selectSources(media, this.quality(), lowPower, mime => clip.canPlayType(mime));
     if (!paths.length || (this.mode() === 'short' && scene.key !== 'station-1')) return;
     clip.defaultMuted = true;
     clip.muted = true;
